@@ -126,10 +126,10 @@ ColumnLayout {
         return History.pad2(d.getDate()) + "." + History.pad2(d.getMonth() + 1) + " " + hh + ":" + mm
     }
 
-    Layout.minimumWidth: Kirigami.Units.gridUnit * 22
-    Layout.minimumHeight: Kirigami.Units.gridUnit * 24
-    Layout.preferredWidth: Kirigami.Units.gridUnit * 25
-    Layout.preferredHeight: Kirigami.Units.gridUnit * 32
+    Layout.minimumWidth: Kirigami.Units.gridUnit * 44
+    Layout.minimumHeight: Kirigami.Units.gridUnit * 36
+    Layout.preferredWidth: Kirigami.Units.gridUnit * 50
+    Layout.preferredHeight: Kirigami.Units.gridUnit * 48
     spacing: Kirigami.Units.smallSpacing
 
     // ---- nagłówek: tytuł, aktualna moc, odśwież ------------------------------
