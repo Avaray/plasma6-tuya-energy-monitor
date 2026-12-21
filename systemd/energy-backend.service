@@ -1,0 +1,26 @@
+# Szablon jednostki systemd użytkownika (PLAN.md, etap 3).
+# Instalacja: skopiuj do ~/.config/systemd/user/, dostosuj ścieżki, potem:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now energy-backend.service
+# W etapie 9 ścieżki wstawi scripts/install.sh.
+#
+# Celowo brak After=network-online.target: jednostki użytkownika nie widzą
+# targetów systemowych. Backend sam radzi sobie z brakiem sieci (ponawianie).
+
+[Unit]
+Description=Energy Monitor: backend (gniazdko Tuya)
+
+[Service]
+Type=simple
+# Hasło do chmury Tuya backend bierze z keyring (KWallet), a gdy go tam nie ma, ze zmiennej
+# LEDVANCE_PASSWORD. Jeśli usługa nie ma dostępu do keyring, utwórz plik
+# ~/.config/energy-monitor/env (chmod 600) z jedną linią: LEDVANCE_PASSWORD=twoje-haslo
+# Minus na początku oznacza, że brak pliku nie jest błędem.
+EnvironmentFile=-%h/.config/energy-monitor/env
+WorkingDirectory=%h/projekt-energii/backend
+ExecStart=%h/projekt-energii/backend/.venv/bin/python -m energy_backend.main
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
