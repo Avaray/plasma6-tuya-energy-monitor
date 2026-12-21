@@ -14,6 +14,8 @@ KCMUtils.SimpleKCM {
     property alias cfg_refreshSeconds: refreshSpin.value
     property alias cfg_barCount: barCountSpin.value
     property alias cfg_maxPowerW: maxPowerSpin.value
+    property alias cfg_popupWidth: popupWidthSpin.value
+    property alias cfg_popupHeight: popupHeightSpin.value
     property real cfg_pricePerKwh
 
     // Plasma 6 przekazuje też wartości domyślne jako cfg_*Default.
@@ -22,6 +24,8 @@ KCMUtils.SimpleKCM {
     property int cfg_refreshSecondsDefault: 5
     property int cfg_barCountDefault: 12
     property int cfg_maxPowerWDefault: 0
+    property int cfg_popupWidthDefault: 900
+    property int cfg_popupHeightDefault: 860
     property real cfg_pricePerKwhDefault: 1.30
 
     // SpinBox pracuje na liczbach całkowitych, więc cenę przeliczamy przez 10000
@@ -100,6 +104,26 @@ KCMUtils.SimpleKCM {
             Kirigami.FormData.label: i18n("Skala 100% wykresu (W, 0 = auto):")
             from: 0
             to: 20000
+            stepSize: 50
+            editable: true
+        }
+
+        QQC2.SpinBox {
+            id: popupWidthSpin
+
+            Kirigami.FormData.label: i18n("Szerokość okna historii (px):")
+            from: 360
+            to: 2400
+            stepSize: 50
+            editable: true
+        }
+
+        QQC2.SpinBox {
+            id: popupHeightSpin
+
+            Kirigami.FormData.label: i18n("Wysokość okna historii (px):")
+            from: 360
+            to: 1600
             stepSize: 50
             editable: true
         }

@@ -37,5 +37,17 @@
       <min>0</min>
       <max>20000</max>
     </entry>
+    <entry name="popupWidth" type="Int">
+      <label>Szerokość okna historii (px).</label>
+      <default>900</default>
+      <min>360</min>
+      <max>2400</max>
+    </entry>
+    <entry name="popupHeight" type="Int">
+      <label>Wysokość okna historii (px).</label>
+      <default>860</default>
+      <min>360</min>
+      <max>1600</max>
+    </entry>
   </group>
 </kcfg>

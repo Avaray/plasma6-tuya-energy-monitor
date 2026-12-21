@@ -126,10 +126,10 @@ ColumnLayout {
         return History.pad2(d.getDate()) + "." + History.pad2(d.getMonth() + 1) + " " + hh + ":" + mm
     }
 
-    Layout.minimumWidth: Kirigami.Units.gridUnit * 44
-    Layout.minimumHeight: Kirigami.Units.gridUnit * 36
-    Layout.preferredWidth: Kirigami.Units.gridUnit * 50
-    Layout.preferredHeight: Kirigami.Units.gridUnit * 48
+    Layout.minimumWidth: Math.min(Plasmoid.configuration.popupWidth, Kirigami.Units.gridUnit * 22)
+    Layout.minimumHeight: Math.min(Plasmoid.configuration.popupHeight, Kirigami.Units.gridUnit * 24)
+    Layout.preferredWidth: Plasmoid.configuration.popupWidth
+    Layout.preferredHeight: Plasmoid.configuration.popupHeight
     spacing: Kirigami.Units.smallSpacing
 
     // ---- nagłówek: tytuł, aktualna moc, odśwież ------------------------------
