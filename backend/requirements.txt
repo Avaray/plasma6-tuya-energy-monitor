@@ -1,0 +1,9 @@
+# Historia z chmury Tuya (docs/TUYA_API.md §3)
+requests
+pycryptodome
+
+# Odczyty na żywo z gniazdka (PLAN.md, etap 2)
+tinytuya
+
+# Hasło w Secret Service / KWallet (PLAN.md, etap 3)
+keyring

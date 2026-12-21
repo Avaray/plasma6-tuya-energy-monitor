@@ -1,0 +1,25 @@
+# Wzór konfiguracji backendu (PLAN.md, etap 3).
+# Skopiuj do ~/.config/energy-monitor/config.toml i ustaw prawa: chmod 600
+# Hasła NIE wpisujemy tutaj: trafia do keyring (KWallet) albo do zmiennej
+# środowiskowej LEDVANCE_PASSWORD (docs/TUYA_API.md §4).
+
+[device]
+dev_id = "TU_WPISZ_DEV_ID_GNIAZDKA"      # docs/TUYA_API.md §4, §10
+ip = "192.168.0.50"                      # stały adres, rezerwacja w routerze
+local_key = "TU_WPISZ_LOCAL_KEY"         # SEKRET, nie publikować (docs/TUYA_API.md §13)
+protocol_version = "3.3"                 # do ustalenia w etapie 2
+
+[cloud]
+username = "twoj@email"
+country_code = 48                        # Polska (docs/TUYA_API.md §4)
+request_pause_seconds = 2                # pauza między zapytaniami (docs/TUYA_API.md §9)
+rate_limit_backoff_seconds = 60          # po błędzie limitu (docs/TUYA_API.md §9)
+refresh_current_month_minutes = 45       # PLAN.md, etap 1
+
+[live]
+poll_interval_seconds = 5
+buffer_minutes = 15
+
+[server]
+host = "127.0.0.1"                       # tylko localhost
+port = 8787
