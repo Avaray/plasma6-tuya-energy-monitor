@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd" >
+  <kcfgfile name=""/>
+
+  <group name="General">
+    <entry name="backendUrl" type="String">
+      <label>Adres backendu (serwer lokalny odczytujący gniazdko).</label>
+      <default>http://127.0.0.1:8787</default>
+    </entry>
+    <entry name="pricePerKwh" type="Double">
+      <label>Cena za 1 kWh.</label>
+      <default>1.30</default>
+      <min>0</min>
+    </entry>
+    <entry name="currencySymbol" type="String">
+      <label>Symbol waluty wyświetlany przy kosztach.</label>
+      <default>zł</default>
+    </entry>
+    <entry name="refreshSeconds" type="Int">
+      <label>Co ile sekund odświeżać odczyty na żywo.</label>
+      <default>5</default>
+      <min>1</min>
+      <max>60</max>
+    </entry>
+    <entry name="barCount" type="Int">
+      <label>Liczba słupków na wykresie w ikonie.</label>
+      <default>12</default>
+      <min>4</min>
+      <max>48</max>
+    </entry>
+    <entry name="maxPowerW" type="Int">
+      <label>Moc traktowana jako 100% wysokości słupków (W); 0 = automatycznie z widocznego okna.</label>
+      <default>0</default>
+      <min>0</min>
+      <max>20000</max>
+    </entry>
+  </group>
+</kcfg>

@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Monitor energii"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Live power chart and historical energy usage/cost monitor for a Tuya LEDVANCE smart plug",
+        "Description[pl]": "Wykres mocy na żywo oraz historia zużycia i kosztów energii z gniazdka LEDVANCE / Tuya",
+        "EnabledByDefault": true,
+        "Icon": "org.example.energymonitor",
+        "Id": "org.example.energymonitor",
+        "Name": "Energy Monitor",
+        "Name[pl]": "Monitor energii",
+        "Version": "0.2.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}
