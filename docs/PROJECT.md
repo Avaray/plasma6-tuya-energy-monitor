@@ -116,7 +116,7 @@ ruff.toml                       # lint configuration (vendored tuya/ excluded)
 | `cloud.py`      | `CloudFetcher`: translation of month-days / year-months / total queries into mobile-API actions, error classification (rate limit vs. bad password vs. changed API), session reset on invalid session/password |
 | `history.py`    | `HistoryService`: cache-first answers, single-worker fetch queue, 2 s pause between requests, 60 s backoff after rate limiting, 60 s error-retry suppression, data-range discovery walking years backwards     |
 | `store.py`      | SQLite schema and freshness policy (below)                                                                                                                                                                     |
-| `tuya/`         | Vendored `TuyaAPI` login layer (RSA password encryption, request signing) from the upstream MIT project; treat as third-party code — lint-excluded, mostly covered by fake-API tests                           |
+| `tuya/`         | Vendored `TuyaAPI` login layer (RSA password encryption, request signing) from FlagX's upstream MIT project ([racinmat/ha-ledvance-tuya-resync-localkey](https://github.com/racinmat/ha-ledvance-tuya-resync-localkey)); treat as third-party code — lint-excluded, mostly covered by fake-API tests                           |
 
 All external dependencies (plug device, Tuya API, keyring) are injected through factories, which is what makes the whole backend testable offline.
 
@@ -338,3 +338,12 @@ From the original plan, still open:
 - Future ideas: hour-of-day live chart, month comparison and cost forecast, price history and time-of-use tariffs, power-threshold notifications, integrating live power over time for finer daily sums than the cloud's 10 Wh steps, multiple plugs.
 
 Risks accepted knowingly: the unofficial Tuya mobile API can change at any time (mitigated by isolating it in `cloud.py` and fake-API tests); local-protocol access breaks when the plug's IP or `local_key` changes (re-pairing); one global electricity price re-prices the whole history (settings change applies retroactively by design).
+
+## Credits
+
+- Vendored Tuya login layer (`backend/energy_backend/tuya/`): based on the
+  `pyscript_modules/tuya/` module by **FlagX** from
+  [racinmat/ha-ledvance-tuya-resync-localkey](https://github.com/racinmat/ha-ledvance-tuya-resync-localkey)
+  (MIT; see the module's `LICENSE` and `README.md` for local adaptations).
+- Widget icon bolt graphic: Material Symbols `bolt-boost` by **Google**
+  (Apache License 2.0), via Iconify.

@@ -45,3 +45,13 @@ history cache, keyring entry and the clone itself.
 ## License
 
 MIT — see [LICENSE](LICENSE) (copyright Dawid Wasowski). The vendored module in `backend/energy_backend/tuya/` comes from the `ha-ledvance-tuya-resync-localkey` project and is MIT-licensed (see [backend/energy_backend/tuya/LICENSE](backend/energy_backend/tuya/LICENSE)).
+
+## Credits
+
+- **Vendored Tuya login layer** (`backend/energy_backend/tuya/`): based on the
+  `pyscript_modules/tuya/` module from [racinmat/ha-ledvance-tuya-resync-localkey](https://github.com/racinmat/ha-ledvance-tuya-resync-localkey),
+  created by **FlagX** (MIT, see the module's LICENSE). Local adaptations are
+  listed in [backend/energy_backend/tuya/README.md](backend/energy_backend/tuya/README.md).
+- **Widget icon**: the bolt graphic is Material Symbols
+  [`bolt-boost`](https://icones.js.org/?s=energy&icon=material-symbols:bolt-boost)
+  by **Google** (Apache License 2.0), obtained via Iconify.

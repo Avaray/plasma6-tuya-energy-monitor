@@ -1,8 +1,9 @@
 # `tuya` module
 
 Login and request-signing layer for the Tuya mobile API, copied from
-`ha-ledvance-tuya-resync-localkey/pyscript_modules/tuya/` (MIT license, see
-`LICENSE` in this directory).
+`ha-ledvance-tuya-resync-localkey/pyscript_modules/tuya/` by FlagX
+(https://github.com/racinmat/ha-ledvance-tuya-resync-localkey; MIT license,
+see `LICENSE` in this directory).
 
 Adaptations relative to the original:
 
