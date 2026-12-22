@@ -14,7 +14,7 @@ For a short introduction and installation instructions see the [README](../READM
 - [Configuration](#configuration)
 - [Widget](#widget)
 - [Installation](#installation)
-- [Publishing on GitHub](#publishing-on-github)
+- [Publishing and forking on GitHub](#publishing-and-forking-on-github)
 - [Development](#development)
 - [Security model](#security-model)
 - [Troubleshooting](#troubleshooting)
@@ -73,6 +73,7 @@ README.md                       # short user-facing readme
 LICENSE                         # MIT license (Dawid Wasowski)
 docs/PROJECT.md                 # this file
 docs/TUYA_API.md                # researched facts: plug DPs, Tuya actions, limits
+docs/images/screenshot.png      # screenshot shown at the top of README.md
 backend/
   energy_backend/
     main.py                     # entry point: wiring, signals, shutdown
@@ -279,12 +280,16 @@ cache in `~/.local/share/energy-monitor/` and the clone itself
 (`--keep-data` / `--keep-clone` to retain parts). Nothing else is left behind
 except the journal logs.
 
-## Publishing on GitHub
+## Publishing and forking on GitHub
 
-1. Create the repository and push the code (`main` branch).
-2. Replace the placeholder owner `Avaray` (the repo name `plasma6-tuya-energy-monitor` is final) in two places: `REPO_URL` in `scripts/bootstrap.sh` and the `curl` line in `README.md` (or instruct users to set `ENERGY_MONITOR_REPO_URL`).
+The project is published at [github.com/Avaray/plasma6-tuya-energy-monitor](https://github.com/Avaray/plasma6-tuya-energy-monitor); the one-command installer in [README](../README.md) and `scripts/bootstrap.sh` clones that repository.
+
+To publish a fork under a different owner:
+
+1. Create the fork/repository and push the code (`main` branch).
+2. Point the installer at it: change the default `REPO_URL` in `scripts/bootstrap.sh` and the `curl` line in `README.md` (users can also override it with `ENERGY_MONITOR_REPO_URL` at install time, without editing any file).
 3. Sanity-check secrets before pushing: `config.toml`, `.env` and local test scripts are gitignored; run `git log --all -S <your-email>` and search the history for password-like assignments (see TUYA_API.md §13). Remember the commit author e-mail is part of the published history — consider a `noreply` identity for public work.
-4. Optionally tag a release (`v1.0.0`); the one-command installer always tracks `main`, the tag is informational (and handy as a packaged `.plasmoid` built with `scripts/dev.sh widget-pack`).
+4. Optionally tag a release; the one-command installer always tracks `main`, so the tag is informational (and handy as a packaged `.plasmoid` built with `scripts/dev.sh widget-pack`).
 
 ## Development
 
@@ -292,19 +297,21 @@ except the journal logs.
 scripts/dev.sh setup          # create backend/.venv + pytest/ruff
 scripts/dev.sh test           # backend tests (351 tests: unit + contract + HTTP)
 scripts/dev.sh lint           # ruff (config in ruff.toml; tuya/ excluded)
+scripts/dev.sh fmt            # ruff format
 scripts/dev.sh widget-test    # headless QML/JS tests (needs PySide6, see below)
 scripts/dev.sh mock           # fake backend (--loading-delay 2, --offline)
 scripts/dev.sh check-config   # validate ~/.config/energy-monitor/config.toml
 scripts/dev.sh probe-local    # raw plug replies (DP scales diagnostic)
 scripts/dev.sh probe-cloud    # raw cloud replies (account diagnostic)
 scripts/dev.sh widget-install # install/upgrade the widget (kpackagetool6)
+scripts/dev.sh widget-uninstall # remove the widget (kpackagetool6)
 scripts/dev.sh widget-view    # plasmoidviewer preview (needs plasma-sdk)
 scripts/dev.sh widget-pack    # build dist/<id>-<version>.plasmoid
 ```
 
 Widget tests live in `widget/tests/` and need PySide6: `backend/.venv/bin/pip install -r widget/requirements-dev.txt`, then `scripts/dev.sh widget-test`. They cover `BarChart.qml` and `history.js` without a screen; `main.qml`, `FullRepresentation.qml`, `CompactRepresentation.qml` and the settings page have no automated tests (manual check in Plasma). QML syntax can be linted with the system-import-path trick: `pyside6-qmllint -I /usr/lib/x86_64-linux-gnu/qt6/qml contents/ui/*.qml` (expect `unqualified` noise for Plasma-singleton access).
 
-Backend tests use fakes for the plug (`tests/fake_tuya.py` device) and the cloud API, plus shared contract validators (`backend/tests/contract.py`) executed against both the real server and `tools/mock_backend.py`.
+Backend tests use fakes for the plug (`backend/tests/fake_tuya.py` device) and the cloud API, plus shared contract validators (`backend/tests/contract.py`) executed against both the real server and `tools/mock_backend.py`.
 
 ## Security model
 
@@ -330,11 +337,11 @@ Backend tests use fakes for the plug (`tests/fake_tuya.py` device) and the cloud
 
 ## Known limitations and ideas
 
-From the original plan, still open:
+Still open:
 
 - Verify 24 h of operation without hitting Tuya login/query limits.
 - Resilience checks: no internet, backend stopped, expired session, changed password, suspend/resume and network switching; CPU/RAM measurement over hours.
-- Compare widget totals against an independent reference script for the same period (TUYA_API.md §8).
+- Compare widget totals against an independent calculation for the same period, built from the raw cloud replies shown by `scripts/dev.sh probe-cloud` (TUYA_API.md §6–§8).
 - Future ideas: hour-of-day live chart, month comparison and cost forecast, price history and time-of-use tariffs, power-threshold notifications, integrating live power over time for finer daily sums than the cloud's 10 Wh steps, multiple plugs.
 
 Risks accepted knowingly: the unofficial Tuya mobile API can change at any time (mitigated by isolating it in `cloud.py` and fake-API tests); local-protocol access breaks when the plug's IP or `local_key` changes (re-pairing); one global electricity price re-prices the whole history (settings change applies retroactively by design).
