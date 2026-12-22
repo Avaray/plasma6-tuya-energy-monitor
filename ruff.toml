@@ -1,6 +1,12 @@
-# Konfiguracja ruffa (scripts/dev.sh lint). Kod vendored z upstream
-# (backend/energy_backend/tuya/, licencja MIT) jest poza zakresem linta.
-line-length = 100
+# Ruff configuration (scripts/dev.sh lint; scripts/dev.sh fmt-formats).
+# Vendored upstream code (backend/energy_backend/tuya/, MIT license) is out of
+# scope for both lint and format.
+#
+# Line length is effectively unlimited on purpose: long lines are friendlier
+# for AI coding agents (no wrap churn in diffs, whole statements visible at
+# once), similar to `bun fmt --print-width 100000`. Ruff caps the value at
+# 65535, which is as unlimited as it gets. Keep it this way.
+line-length = 65535
 extend-exclude = ["backend/energy_backend/tuya"]
 
 [lint]

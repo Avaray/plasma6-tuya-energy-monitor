@@ -57,8 +57,8 @@ def test_empty_store(store):
 def test_zero_is_not_missing(store):
     store.save_month_days(2026, 12, {date(2026, 12, 18): 0.0, date(2026, 12, 20): 1.07})
     days = dict(store.month_days(2026, 12))
-    assert days[date(2026, 12, 18)] == 0.0          # a measured zero
-    assert date(2026, 12, 19) not in days           # no data
+    assert days[date(2026, 12, 18)] == 0.0  # a measured zero
+    assert date(2026, 12, 19) not in days  # no data
     assert [d for d, _ in store.month_days(2026, 12)] == sorted(days)
 
 
@@ -150,8 +150,8 @@ def test_future_month_needs_no_fetch(store):
 @pytest.mark.parametrize(
     "fetched_at, expected",
     [
-        (ts(2026, 11, 15), Freshness.STALE),       # fetched during the month
-        (ts(2026, 12, 1, 12), Freshness.STALE),    # after the end, but before the end of the margin (a day)
+        (ts(2026, 11, 15), Freshness.STALE),  # fetched during the month
+        (ts(2026, 12, 1, 12), Freshness.STALE),  # after the end, but before the end of the margin (a day)
         (ts(2026, 12, 2, 0, 0), Freshness.FRESH),  # exactly at the end of the margin: final
         (ts(2026, 12, 5), Freshness.FRESH),
     ],

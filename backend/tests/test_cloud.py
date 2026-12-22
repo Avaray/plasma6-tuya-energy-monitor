@@ -30,8 +30,7 @@ def test_total_request_and_parsing():
     assert api.calls == [(TOTAL, {"devId": "dev123", "dpId": 17, "type": "sum"})]
 
 
-@pytest.mark.parametrize("payload", [{"time": 1}, {"total": "abc"}, {"total": "-1"}, {"total": None},
-                                      {"total": "nan"}, {"total": True}])
+@pytest.mark.parametrize("payload", [{"time": 1}, {"total": "abc"}, {"total": "-1"}, {"total": None}, {"total": "nan"}, {"total": True}])
 def test_total_rejects_bad_payloads(payload):
     with pytest.raises(FetchError):
         fetcher_for(FakeTuyaApi({TOTAL: payload})).fetch_total()
@@ -44,8 +43,7 @@ def test_month_days_request_for_a_past_month_covers_the_whole_month():
     api = FakeTuyaApi({DAYS: {"days": ["11-02", "11-30"], "total": "5.50", "values": ["2.5", "3.00"]}})
     days = fetcher_for(api).fetch_month_days(2026, 11)
     assert days == {date(2026, 11, 2): 2.5, date(2026, 11, 30): 3.0}
-    assert api.calls[0][1] == {"devId": "dev123", "dpId": 17, "type": "sum",
-                               "startDay": "20261101", "endDay": "20261130"}
+    assert api.calls[0][1] == {"devId": "dev123", "dpId": 17, "type": "sum", "startDay": "20261101", "endDay": "20261130"}
 
 
 def test_current_month_is_capped_at_today():
@@ -85,14 +83,14 @@ def test_days_from_other_months_are_ignored():
 @pytest.mark.parametrize(
     "payload",
     [
-        {"total": "1"},                                              # missing lists
-        {"days": ["11-01"], "total": "1"},                           # missing values
-        {"days": ["11-01"], "values": []},                           # different lengths
-        {"days": ["1101"], "values": ["1"]},                         # bad day format
-        {"days": ["11-31"], "values": ["1"]},                        # non-existent day
-        {"days": ["11-01"], "values": ["x"]},                        # not a number
-        {"days": ["11-01"], "values": ["-2"]},                       # negative energy
-        {"days": "11-01", "values": ["1"]},                          # wrong type
+        {"total": "1"},  # missing lists
+        {"days": ["11-01"], "total": "1"},  # missing values
+        {"days": ["11-01"], "values": []},  # different lengths
+        {"days": ["1101"], "values": ["1"]},  # bad day format
+        {"days": ["11-31"], "values": ["1"]},  # non-existent day
+        {"days": ["11-01"], "values": ["x"]},  # not a number
+        {"days": ["11-01"], "values": ["-2"]},  # negative energy
+        {"days": "11-01", "values": ["1"]},  # wrong type
     ],
 )
 def test_month_days_reject_bad_payloads(payload):
@@ -106,13 +104,11 @@ def test_month_days_reject_bad_payloads(payload):
 def test_year_request_parameters():
     api = FakeTuyaApi({MONTHS: {"min": "202612", "result": {"202612": "0.04"}}})
     fetcher_for(api).fetch_year_months(2026)
-    assert api.calls[0][1] == {"devId": "dev123", "dpId": 17, "type": "sum",
-                               "startMonth": "202601", "endMonth": "202612", "auto": 1}
+    assert api.calls[0][1] == {"devId": "dev123", "dpId": 17, "type": "sum", "startMonth": "202601", "endMonth": "202612", "auto": 1}
 
 
 def test_months_before_min_are_no_data_but_zero_months_after_min_are_data():
-    payload = {"min": "202603", "result": {
-        "202601": "0", "202602": "0", "202603": "0", "202604": "12.5", "202605": "0", "202606": "3.1"}}
+    payload = {"min": "202603", "result": {"202601": "0", "202602": "0", "202603": "0", "202604": "12.5", "202605": "0", "202606": "3.1"}}
     months = fetcher_for(FakeTuyaApi({MONTHS: payload})).fetch_year_months(2026)
     assert months == {3: 0.0, 4: 12.5, 5: 0.0, 6: 3.1}
 
@@ -280,10 +276,14 @@ def test_factory_turns_missing_password_into_fetch_error(monkeypatch):
 def test_end_to_end_with_history_service_and_rate_limit():
     tz = timezone(timedelta(hours=1))
     now = [datetime(2026, 12, 20, 12, 0, tzinfo=tz).timestamp()]
-    api = FakeTuyaApi({DAYS: [
-        RuntimeError("REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER"),
-        {"days": ["12-18", "12-20"], "total": "4.19", "values": ["3.12", "1.07"]},
-    ]})
+    api = FakeTuyaApi(
+        {
+            DAYS: [
+                RuntimeError("REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER"),
+                {"days": ["12-18", "12-20"], "total": "4.19", "values": ["3.12", "1.07"]},
+            ]
+        }
+    )
     with Store(tz=tz, clock=lambda: now[0]) as store:
         service = HistoryService(store, fetcher_for(api), clock=lambda: now[0], rate_limit_backoff=60)
         waits = []
@@ -293,14 +293,14 @@ def test_end_to_end_with_history_service_and_rate_limit():
             now[0] += delay
 
         assert service.month(2026, 12)["status"] == "loading"
-        service.process_one(wait=wait)                       # the cloud rejects the request (rate limit)
+        service.process_one(wait=wait)  # the cloud rejects the request (rate limit)
         assert service.month(2026, 12)["status"] == "loading"
-        service.process_one(wait=wait)                       # after a minute the retry succeeds
+        service.process_one(wait=wait)  # after a minute the retry succeeds
         month = service.month(2026, 12)
         validate("/history/month", month)
         assert waits == [60.0] and month["status"] == "ok"
         assert [d["kwh"] for d in month["days"]] == [3.12, 1.07] and month["total_kwh"] == 4.19
-        assert api.logins == 1                               # the rate limit did not force a re-login
+        assert api.logins == 1  # the rate limit did not force a re-login
 
 
 # ---- probe --------------------------------------------------------------------------------
@@ -310,17 +310,21 @@ def run_probe(api):
     lines = []
     code = probe(
         lambda hook: CloudFetcher(factory_for(api), "dev123", today=lambda: TODAY, on_response=hook),
-        today=TODAY, out=lines.append, sleep=lambda s: None,
+        today=TODAY,
+        out=lines.append,
+        sleep=lambda s: None,
     )
     return code, "\n".join(lines)
 
 
 def test_probe_shows_raw_replies_and_results():
-    api = FakeTuyaApi({
-        TOTAL: {"time": 1, "total": "0.04"},
-        DAYS: {"days": ["12-20"], "total": "0.04", "values": ["0.04"]},
-        MONTHS: {"min": "202612", "result": {"202601": "0", "202612": "0.04"}},
-    })
+    api = FakeTuyaApi(
+        {
+            TOTAL: {"time": 1, "total": "0.04"},
+            DAYS: {"days": ["12-20"], "total": "0.04", "values": ["0.04"]},
+            MONTHS: {"min": "202612", "result": {"202601": "0", "202612": "0.04"}},
+        }
+    )
     code, text = run_probe(api)
     assert code == 0
     assert "'total': '0.04'" in text and "result: 0.04 kWh" in text
@@ -329,12 +333,14 @@ def test_probe_shows_raw_replies_and_results():
 
 
 def test_probe_continues_after_an_error_and_reports_failure():
-    api = FakeTuyaApi({
-        TOTAL: RuntimeError("API_NOT_FOUND"),
-        DAYS: {"days": [], "total": "0", "values": []},
-        MONTHS: {"result": {}},
-    })
+    api = FakeTuyaApi(
+        {
+            TOTAL: RuntimeError("API_NOT_FOUND"),
+            DAYS: {"days": [], "total": "0", "values": []},
+            MONTHS: {"result": {}},
+        }
+    )
     code, text = run_probe(api)
     assert code == 1 and "ERROR" in text and "API_NOT_FOUND" in text
-    assert "0 days with data" in text                           # the following steps still ran
+    assert "0 days with data" in text  # the following steps still ran
     assert "LEDVANCE" not in text

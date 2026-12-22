@@ -23,11 +23,13 @@ class FakeDevice:
 
 @pytest.fixture
 def config():
-    return parse_config({
-        "device": {"dev_id": "x", "ip": "192.0.2.1", "local_key": "k"},
-        "cloud": {"username": "u", "request_pause_seconds": 0.01},
-        "live": {"poll_interval_seconds": 0.05, "buffer_minutes": 1},
-    })
+    return parse_config(
+        {
+            "device": {"dev_id": "x", "ip": "192.0.2.1", "local_key": "k"},
+            "cloud": {"username": "u", "request_pause_seconds": 0.01},
+            "live": {"poll_interval_seconds": 0.05, "buffer_minutes": 1},
+        }
+    )
 
 
 @pytest.fixture
@@ -73,9 +75,11 @@ def wait_for(fetch, predicate, timeout=5.0):
 
 
 def tuya_with_days():
-    return FakeTuyaApi({
-        "tuya.m.dp.stat.days.list": {"days": [TODAY_KEY], "total": "0.04", "values": ["0.04"]},
-    })
+    return FakeTuyaApi(
+        {
+            "tuya.m.dp.stat.days.list": {"days": [TODAY_KEY], "total": "0.04", "values": ["0.04"]},
+        }
+    )
 
 
 def test_live_data_flows_through_the_whole_stack(running):
@@ -102,9 +106,9 @@ def test_history_is_fetched_from_the_cloud_in_the_background(running):
     validate("/history/month", month)
     assert month["status"] == "ok" and month["total_kwh"] == 0.04
     assert [d["kwh"] for d in month["days"]] == [0.04]
-    assert api.logins == 1                                     # one login
+    assert api.logins == 1  # one login
 
-    again = get(port, path)                                    # the second request served from cache
+    again = get(port, path)  # the second request served from cache
     assert again["status"] == "ok"
     assert len(api.calls) == 1 and api.logins == 1
 
@@ -128,15 +132,17 @@ def test_cloud_failure_is_visible_in_history_and_health(running):
     validate("/history/month", month)
     assert "Cloud login failed" in month["error"]
     health = get(port, "/health")
-    assert health["device_online"] is True                      # a cloud error does not break live readings
+    assert health["device_online"] is True  # a cloud error does not break live readings
     assert health["last_error"] and "Cloud login" in health["last_error"]
 
 
 def test_range_is_determined_from_the_cloud_year_view(running):
     y = THIS_MONTH[0]
-    api = FakeTuyaApi({
-        "tuya.m.dp.rang.stat.month.list": lambda data: {"min": f"{y}06", "result": {f"{y}06": "1.5"}},
-    })
+    api = FakeTuyaApi(
+        {
+            "tuya.m.dp.rang.stat.month.list": lambda data: {"min": f"{y}06", "result": {f"{y}06": "1.5"}},
+        }
+    )
     app, port = running(api)
     first = get(port, "/history/range")
     validate("/history/range", first)
@@ -148,7 +154,7 @@ def test_range_is_determined_from_the_cloud_year_view(running):
 
 def test_missing_tuya_module_gives_a_helpful_error(running, monkeypatch):
     monkeypatch.setitem(sys.modules, "energy_backend.tuya.api", None)
-    app, port = running(api=None)                               # simulating a missing tuya module
+    app, port = running(api=None)  # simulating a missing tuya module
     path = f"/history/month?year={THIS_MONTH[0]}&month={THIS_MONTH[1]}"
     get(port, path)
     month = wait_for(lambda: get(port, path), lambda m: m["status"] == "error")
@@ -163,17 +169,18 @@ def test_main_reports_missing_config(tmp_path, capsys):
 def test_settings_endpoints_are_wired_to_config_file(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text(
-        '[device]\ndev_id = "x"\nip = "192.0.2.1"\nlocal_key = "k"\n'
-        '[cloud]\nusername = "old@example.com"\n',
+        '[device]\ndev_id = "x"\nip = "192.0.2.1"\nlocal_key = "k"\n[cloud]\nusername = "old@example.com"\n',
         encoding="utf-8",
     )
     path.chmod(0o600)
     passwords, restarts = [], []
     app = build_app(
-        parse_config({
-            "device": {"dev_id": "x", "ip": "192.0.2.1", "local_key": "k"},
-            "cloud": {"username": "old@example.com"},
-        }),
+        parse_config(
+            {
+                "device": {"dev_id": "x", "ip": "192.0.2.1", "local_key": "k"},
+                "cloud": {"username": "old@example.com"},
+            }
+        ),
         device_factory=FakeDevice,
         history=_StubHistory(),
         port=0,
@@ -199,8 +206,7 @@ def test_settings_endpoints_are_wired_to_config_file(tmp_path):
 
 class _StubHistory:
     def month(self, year, month):
-        return {"year": year, "month": month, "status": "ok", "fetched_at": None,
-                "days": [], "total_kwh": None}
+        return {"year": year, "month": month, "status": "ok", "fetched_at": None, "days": [], "total_kwh": None}
 
     def year(self, year):
         return {"year": year, "status": "ok", "fetched_at": None, "months": [], "total_kwh": None}

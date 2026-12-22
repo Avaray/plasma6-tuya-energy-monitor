@@ -99,8 +99,7 @@ class Api:
         self.password_set = password_set
         self.restart = restart
 
-    def handle(self, path: str, query: Query, *, method: str = "GET",
-               body: Any = None) -> dict[str, Any]:
+    def handle(self, path: str, query: Query, *, method: str = "GET", body: Any = None) -> dict[str, Any]:
         if method == "POST":
             return self._handle_post(path, body)
         if path == "/config":
@@ -166,13 +165,7 @@ class Api:
         if not isinstance(value, str):
             raise ApiError(400, "Parameter username must be text (an e-mail address)")
         text = value.strip()
-        if (
-            not 3 <= len(text) <= 254
-            or "@" not in text
-            or text.startswith("@")
-            or text.endswith("@")
-            or any(ch.isspace() or ord(ch) < 32 for ch in text)
-        ):
+        if not 3 <= len(text) <= 254 or "@" not in text or text.startswith("@") or text.endswith("@") or any(ch.isspace() or ord(ch) < 32 for ch in text):
             raise ApiError(400, "Parameter username must be a valid e-mail address")
         return text
 
@@ -262,8 +255,12 @@ class _Handler(BaseHTTPRequestHandler):
                     return
         try:
             status = 200
-            payload = self.server.handle(url.path, parse_qs(url.query),  # type: ignore[attr-defined]
-                                         method=method, body=body)
+            payload = self.server.handle(
+                url.path,
+                parse_qs(url.query),  # type: ignore[attr-defined]
+                method=method,
+                body=body,
+            )
         except ApiError as exc:
             status, payload = exc.status, {"error": exc.message}
         except Exception:

@@ -5,10 +5,8 @@ Serves sample data on 127.0.0.1 in the format from docs/PROJECT.md
 ("HTTP API"), without Tuya, without a socket and without login limits.
 
 Data:
-- /live: a power signal generated on the fly (waves + periodic bursts), with
-  the buffer prefilled right away so the chart has the full history from the start,
-- /history/*: deterministic daily values (the same day always gives the same
-  result), with deliberately missing days and days with 0 kWh.
+- /live: a power signal generated on the fly (waves + periodic bursts), with the buffer prefilled right away so the chart has the full history from the start,
+- /history/*: deterministic daily values (the same day always gives the same result), with deliberately missing days and days with 0 kWh.
 
 Usage:
     python tools/mock_backend.py
@@ -197,8 +195,7 @@ class MockState:
             "first_month": {"year": self.since.year, "month": self.since.month},
         }
 
-    def handle(self, path: str, query: dict[str, list[str]], *, method: str = "GET",
-               body: Any = None) -> dict[str, Any]:
+    def handle(self, path: str, query: dict[str, list[str]], *, method: str = "GET", body: Any = None) -> dict[str, Any]:
         if method != "GET":
             raise ApiError(405, "Mock serves only GET")
         routes = {
@@ -214,9 +211,7 @@ class MockState:
         return routes[path]()
 
 
-def create_server(
-    state: MockState, host: str = "127.0.0.1", port: int = 8787, quiet: bool = False
-) -> ThreadingHTTPServer:
+def create_server(state: MockState, host: str = "127.0.0.1", port: int = 8787, quiet: bool = False) -> ThreadingHTTPServer:
     """The HTTP layer is shared with the real backend (energy_backend.server)."""
     return make_server(state.handle, host, port, quiet=quiet)
 
@@ -237,8 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--interval", type=float, default=5.0, help="live sample interval (s)")
     parser.add_argument("--buffer-minutes", type=float, default=15.0)
     parser.add_argument("--since", type=date.fromisoformat, help="device added date (YYYY-MM-DD)")
-    parser.add_argument("--loading-delay", type=float, default=0.0,
-                        help="for this many seconds the first query for a period returns status 'loading'")
+    parser.add_argument("--loading-delay", type=float, default=0.0, help="for this many seconds the first query for a period returns status 'loading'")
     parser.add_argument("--offline", action="store_true", help="simulate an unavailable socket")
     parser.add_argument("--quiet", action="store_true", help="do not log requests")
     args = parser.parse_args(argv)

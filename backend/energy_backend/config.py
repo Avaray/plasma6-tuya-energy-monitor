@@ -80,15 +80,9 @@ class Config:
 
     def require_local(self) -> tuple[str, str]:
         """(ip, local_key) needed for live readings; error when missing."""
-        missing = [
-            name
-            for name, value in (("ip", self.device.ip), ("local_key", self.device.local_key))
-            if not value
-        ]
+        missing = [name for name, value in (("ip", self.device.ip), ("local_key", self.device.local_key)) if not value]
         if missing:
-            raise ConfigError(
-                "Live readings require the keys in [device]: " + ", ".join(missing)
-            )
+            raise ConfigError("Live readings require the keys in [device]: " + ", ".join(missing))
         return self.device.ip, self.device.local_key  # type: ignore[return-value]
 
 
@@ -137,9 +131,7 @@ def _number(table: Mapping[str, Any], section: str, key: str, default: float) ->
     return float(value)
 
 
-def _integer(
-    table: Mapping[str, Any], section: str, key: str, default: int, *, lo: int, hi: int
-) -> int:
+def _integer(table: Mapping[str, Any], section: str, key: str, default: int, *, lo: int, hi: int) -> int:
     if key not in table:
         return default
     value = table[key]
@@ -172,9 +164,7 @@ def parse_config(data: Mapping[str, Any]) -> Config:
     except ValueError:
         version_number = 0.0
     if version_number <= 0:
-        raise ConfigError(
-            "[device] protocol_version must be a positive number (e.g. \"3.3\")"
-        )
+        raise ConfigError('[device] protocol_version must be a positive number (e.g. "3.3")')
 
     device = DeviceConfig(
         dev_id=_text(dev, "device", "dev_id", _REQUIRED),
@@ -187,9 +177,7 @@ def parse_config(data: Mapping[str, Any]) -> Config:
         country_code=_integer(cloud, "cloud", "country_code", 48, lo=1, hi=999),
         request_pause_seconds=_number(cloud, "cloud", "request_pause_seconds", 2.0),
         rate_limit_backoff_seconds=_number(cloud, "cloud", "rate_limit_backoff_seconds", 60.0),
-        refresh_current_month_minutes=_number(
-            cloud, "cloud", "refresh_current_month_minutes", 45.0
-        ),
+        refresh_current_month_minutes=_number(cloud, "cloud", "refresh_current_month_minutes", 45.0),
     )
     live_cfg = LiveConfig(
         poll_interval_seconds=_number(live, "live", "poll_interval_seconds", 5.0),
@@ -197,13 +185,8 @@ def parse_config(data: Mapping[str, Any]) -> Config:
     )
     host = _text(srv, "server", "host", "127.0.0.1")
     if host not in _LOCAL_HOSTS:
-        raise ConfigError(
-            "[server] host must be a local address (127.0.0.1, ::1 or localhost); "
-            "the backend should not listen on the network"
-        )
-    server_cfg = ServerConfig(
-        host=host, port=_integer(srv, "server", "port", 8787, lo=1, hi=65535)
-    )
+        raise ConfigError("[server] host must be a local address (127.0.0.1, ::1 or localhost); the backend should not listen on the network")
+    server_cfg = ServerConfig(host=host, port=_integer(srv, "server", "port", 8787, lo=1, hi=65535))
     return Config(device=device, cloud=cloud_cfg, live=live_cfg, server=server_cfg)
 
 
@@ -237,10 +220,7 @@ def _check_permissions(path: Path) -> None:
         return
     mode = stat.S_IMODE(path.stat().st_mode)
     if mode & 0o077:
-        raise ConfigError(
-            f"File {path} has overly broad permissions ({mode:03o}) and contains secrets. "
-            f"Set: chmod 600 {path}"
-        )
+        raise ConfigError(f"File {path} has overly broad permissions ({mode:03o}) and contains secrets. Set: chmod 600 {path}")
 
 
 def load_config(
@@ -252,10 +232,7 @@ def load_config(
     """Loads the TOML file, checks its permissions and validates its contents."""
     resolved = Path(path).expanduser() if path else default_config_path(environ)
     if not resolved.is_file():
-        raise ConfigError(
-            f"Missing configuration file: {resolved}. "
-            "Copy backend/config.example.toml there and fill it in."
-        )
+        raise ConfigError(f"Missing configuration file: {resolved}. Copy backend/config.example.toml there and fill it in.")
     if strict_permissions:
         _check_permissions(resolved)
     try:
@@ -324,19 +301,15 @@ def update_config_file(
     if ip is not None:
         plan.append(("device", "ip", json.dumps(ip, ensure_ascii=False), "ip", ip))
     if country_code is not None:
-        if isinstance(country_code, bool) or not isinstance(country_code, int) \
-                or not 1 <= country_code <= 999:
+        if isinstance(country_code, bool) or not isinstance(country_code, int) or not 1 <= country_code <= 999:
             raise ConfigError("[cloud] country_code must be an integer in the range 1-999")
         plan.append(("cloud", "country_code", str(country_code), "country_code", country_code))
     if username is not None:
-        plan.append(("cloud", "username", json.dumps(username, ensure_ascii=False),
-                     "username", username))
+        plan.append(("cloud", "username", json.dumps(username, ensure_ascii=False), "username", username))
     if local_key is not None:
-        plan.append(("device", "local_key", json.dumps(local_key, ensure_ascii=False),
-                     "local_key", local_key))
+        plan.append(("device", "local_key", json.dumps(local_key, ensure_ascii=False), "local_key", local_key))
     if dev_id is not None:
-        plan.append(("device", "dev_id", json.dumps(dev_id, ensure_ascii=False),
-                     "dev_id", dev_id))
+        plan.append(("device", "dev_id", json.dumps(dev_id, ensure_ascii=False), "dev_id", dev_id))
     lines = resolved.read_text(encoding="utf-8").splitlines(keepends=True)
     applied: dict[str, Any] = {}
     for section, key, rendered, out_key, value in plan:
@@ -380,9 +353,7 @@ def _import_keyring() -> Any:
     return keyring
 
 
-def _lookup_password(
-    username: str, keyring_module: Any, environ: Mapping[str, str]
-) -> tuple[str, str] | None:
+def _lookup_password(username: str, keyring_module: Any, environ: Mapping[str, str]) -> tuple[str, str] | None:
     kr = _import_keyring() if keyring_module is _AUTO else keyring_module
     if kr is not None:
         try:
@@ -407,11 +378,7 @@ def get_password(
     env = os.environ if environ is None else environ
     found = _lookup_password(username, keyring_module, env)
     if found is None:
-        raise ConfigError(
-            "Password not found. Store it in the keyring "
-            "(python -m energy_backend.config set-password) "
-            f"or set the {ENV_PASSWORD} variable."
-        )
+        raise ConfigError(f"Password not found. Store it in the keyring (python -m energy_backend.config set-password) or set the {ENV_PASSWORD} variable.")
     return found[0]
 
 
@@ -464,8 +431,7 @@ def _cli(argv: list[str] | None = None) -> int:
             source = password_source(config.cloud.username)
             print("Configuration OK.")
             print(f"  server:    {config.server.host}:{config.server.port}")
-            print(f"  socket:  ip={config.device.ip or 'missing'}, "
-                  f"local_key={'set' if config.device.local_key else 'missing'}")
+            print(f"  socket:  ip={config.device.ip or 'missing'}, local_key={'set' if config.device.local_key else 'missing'}")
             print(f"  cloud:    account {config.cloud.username}, country {config.cloud.country_code}")
             print(f"  password:     {source or 'MISSING (neither keyring nor environment variable)'}")
             return 0

@@ -111,10 +111,12 @@ def test_poll_once_appends_to_buffer():
 
 def test_poll_once_merges_partial_dps_updates():
     poller, buf = make_poller(lambda: None)
-    device = FakeDevice([
-        reply({"18": 146, "19": 265, "20": 2428}),
-        reply({"18": 102, "19": 219}),  # DP 20 missing in the partial packet
-    ])
+    device = FakeDevice(
+        [
+            reply({"18": 146, "19": 265, "20": 2428}),
+            reply({"18": 102, "19": 219}),  # DP 20 missing in the partial packet
+        ]
+    )
     first = poller.poll_once(device)
     second = poller.poll_once(device)
     assert (first.power_w, first.voltage_v, first.current_a) == (26.5, 242.8, 0.146)
@@ -153,7 +155,7 @@ def test_run_reconnects_after_failures_and_recovers():
 
     # success (5 s), error 1 (10 s), error 2 (20 s), success (5 s), success (5 s)
     assert stop.delays == [5.0, 10.0, 20.0, 5.0, 5.0]
-    assert len(devices) == 3                      # a new device after each error
+    assert len(devices) == 3  # a new device after each error
     assert devices[0].closed and devices[1].closed and devices[2].closed
     assert len(buf) == 3
     state = poller.status()
@@ -198,11 +200,13 @@ def test_poller_from_config_requires_local_keys():
     cfg = parse_config({"device": {"dev_id": "x"}, "cloud": {"username": "u"}})
     with pytest.raises(ConfigError, match="ip, local_key"):
         poller_from_config(cfg, LiveBuffer(5))
-    full = parse_config({
-        "device": {"dev_id": "x", "ip": "192.0.2.1", "local_key": "k"},
-        "cloud": {"username": "u"},
-        "live": {"poll_interval_seconds": 2},
-    })
+    full = parse_config(
+        {
+            "device": {"dev_id": "x", "ip": "192.0.2.1", "local_key": "k"},
+            "cloud": {"username": "u"},
+            "live": {"poll_interval_seconds": 2},
+        }
+    )
     poller = poller_from_config(full, LiveBuffer(5))
     assert poller.interval == 2.0
 

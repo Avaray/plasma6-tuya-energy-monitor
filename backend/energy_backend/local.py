@@ -38,8 +38,8 @@ class Scales:
     """Divisors of raw DP values: base value = raw / divisor."""
 
     current: float = 1000.0  # DP 18: mA -> A (confirmed by probe-local)
-    power: float = 10.0      # DP 19: 0.1 W -> W (confirmed by probe-local)
-    voltage: float = 10.0    # DP 20: 0.1 V -> V (confirmed by probe-local)
+    power: float = 10.0  # DP 19: 0.1 W -> W (confirmed by probe-local)
+    voltage: float = 10.0  # DP 20: 0.1 V -> V (confirmed by probe-local)
 
 
 class ReadingError(Exception):
@@ -75,9 +75,7 @@ def extract_dps(reply: Any) -> Mapping[Any, Any]:
     if not isinstance(reply, dict):
         raise ReadingError(f"Unexpected device reply: {reply!r}")
     if "Error" in reply or "Err" in reply:
-        raise ReadingError(
-            f"Device reported an error: {reply.get('Error', '?')} (code {reply.get('Err', '?')})"
-        )
+        raise ReadingError(f"Device reported an error: {reply.get('Error', '?')} (code {reply.get('Err', '?')})")
     dps = reply.get("dps")
     if not isinstance(dps, dict):
         raise ReadingError("Reply is missing the dps field")
@@ -93,9 +91,7 @@ def _close(device: Any) -> None:
             log.debug("Error while closing the connection", exc_info=True)
 
 
-def tinytuya_device_factory(
-    dev_id: str, ip: str, local_key: str, *, version: str = "3.3", timeout: float = 5.0
-) -> Callable[[], Any]:
+def tinytuya_device_factory(dev_id: str, ip: str, local_key: str, *, version: str = "3.3", timeout: float = 5.0) -> Callable[[], Any]:
     """TinyTuya device factory with a persistent connection; import only on use.
 
     TinyTuya's own connection retries (5 attempts every 5 s by default) are disabled:
@@ -217,9 +213,7 @@ class LocalPoller:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop = threading.Event()
-        self._thread = threading.Thread(
-            target=self.run, args=(self._stop,), name="local-poller", daemon=True
-        )
+        self._thread = threading.Thread(target=self.run, args=(self._stop,), name="local-poller", daemon=True)
         self._thread.start()
 
     def stop(self, timeout: float = 5.0) -> None:
@@ -240,12 +234,8 @@ def poller_from_config(
     """Builds a poller from the configuration; without `device_factory` it uses TinyTuya."""
     if device_factory is None:
         ip, local_key = config.require_local()
-        device_factory = tinytuya_device_factory(
-            config.device.dev_id, ip, local_key, version=config.device.protocol_version
-        )
-    return LocalPoller(
-        device_factory, buffer, interval=config.live.poll_interval_seconds, scales=scales
-    )
+        device_factory = tinytuya_device_factory(config.device.dev_id, ip, local_key, version=config.device.protocol_version)
+    return LocalPoller(device_factory, buffer, interval=config.live.poll_interval_seconds, scales=scales)
 
 
 # ---- diagnostics ------------------------------------------------------------
@@ -273,17 +263,13 @@ def probe(
                 out(f"    cannot interpret: {exc}")
             else:
                 successes += 1
-                out(
-                    f"    using the default scales: power {sample.power_w} W, "
-                    f"voltage {sample.voltage_v} V, current {sample.current_a} A"
-                )
+                out(f"    using the default scales: power {sample.power_w} W, voltage {sample.voltage_v} V, current {sample.current_a} A")
             if i < count:
                 sleep(interval)
     finally:
         _close(device)
     if successes:
-        out("Check that the voltage looks like approx. 230 V and the power like the "
-            "consumption of the connected device. If not, fix `Scales` in local.py.")
+        out("Check that the voltage looks like approx. 230 V and the power like the consumption of the connected device. If not, fix `Scales` in local.py.")
     return 0 if successes else 1
 
 
@@ -293,9 +279,7 @@ def _cli(argv: list[str] | None = None) -> int:
 
     from .config import ConfigError, load_config
 
-    parser = argparse.ArgumentParser(
-        prog="python -m energy_backend.local", description="Local reading diagnostics."
-    )
+    parser = argparse.ArgumentParser(prog="python -m energy_backend.local", description="Local reading diagnostics.")
     sub = parser.add_subparsers(dest="command", required=True)
     probe_cmd = sub.add_parser("probe", help="show raw replies from the socket")
     probe_cmd.add_argument("--config", help="path to config.toml")
@@ -306,9 +290,7 @@ def _cli(argv: list[str] | None = None) -> int:
     try:
         config = load_config(args.config)
         ip, local_key = config.require_local()
-        factory = tinytuya_device_factory(
-            config.device.dev_id, ip, local_key, version=config.device.protocol_version
-        )
+        factory = tinytuya_device_factory(config.device.dev_id, ip, local_key, version=config.device.protocol_version)
         return probe(factory, count=args.count, interval=args.interval)
     except ConfigError as exc:
         print(f"Error: {exc}", file=sys.stderr)

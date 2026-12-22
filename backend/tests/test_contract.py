@@ -6,17 +6,10 @@ import pytest
 from contract import validate
 
 GOOD = {
-    "/health": {"status": "ok", "device_online": True, "last_live_at": 1.0,
-                "last_cloud_sync_at": None, "last_error": None},
-    "/live": {"interval_seconds": 5, "samples": [
-        {"time": 1.0, "power_w": 10.0, "voltage_v": 230.0, "current_a": 0.04},
-        {"time": 6.0, "power_w": 12.0, "voltage_v": 230.0, "current_a": 0.05}]},
-    "/history/month": {"year": 2026, "month": 12, "status": "ok", "fetched_at": 1.0,
-                       "days": [{"date": "2026-12-19", "kwh": 3.12}, {"date": "2026-12-20", "kwh": 1.07}],
-                       "total_kwh": 4.19},
-    "/history/year": {"year": 2026, "status": "ok", "fetched_at": 1.0,
-                      "months": [{"month": m, "kwh": None if m < 11 else 2.5} for m in range(1, 13)],
-                      "total_kwh": 5.0},
+    "/health": {"status": "ok", "device_online": True, "last_live_at": 1.0, "last_cloud_sync_at": None, "last_error": None},
+    "/live": {"interval_seconds": 5, "samples": [{"time": 1.0, "power_w": 10.0, "voltage_v": 230.0, "current_a": 0.04}, {"time": 6.0, "power_w": 12.0, "voltage_v": 230.0, "current_a": 0.05}]},
+    "/history/month": {"year": 2026, "month": 12, "status": "ok", "fetched_at": 1.0, "days": [{"date": "2026-12-19", "kwh": 3.12}, {"date": "2026-12-20", "kwh": 1.07}], "total_kwh": 4.19},
+    "/history/year": {"year": 2026, "status": "ok", "fetched_at": 1.0, "months": [{"month": m, "kwh": None if m < 11 else 2.5} for m in range(1, 13)], "total_kwh": 5.0},
     "/history/total": {"status": "ok", "fetched_at": 1.0, "total_kwh": 12.5},
     "/history/range": {"status": "ok", "fetched_at": 1.0, "first_month": {"year": 2025, "month": 11}},
 }
@@ -34,15 +27,12 @@ def test_good_payloads_pass(path):
 
 
 def test_loading_and_error_variants_pass():
-    validate("/history/month", {"year": 2026, "month": 1, "status": "loading",
-                                "fetched_at": None, "days": [], "total_kwh": None})
-    validate("/history/month", {"year": 2026, "month": 1, "status": "error",
-                                "fetched_at": None, "days": [], "total_kwh": None, "error": "boom"})
-    validate("/history/year", {"year": 2026, "status": "loading", "fetched_at": None,
-                               "months": [], "total_kwh": None})
+    validate("/history/month", {"year": 2026, "month": 1, "status": "loading", "fetched_at": None, "days": [], "total_kwh": None})
+    validate("/history/month", {"year": 2026, "month": 1, "status": "error", "fetched_at": None, "days": [], "total_kwh": None, "error": "boom"})
+    validate("/history/year", {"year": 2026, "status": "loading", "fetched_at": None, "months": [], "total_kwh": None})
     validate("/history/total", {"status": "loading", "fetched_at": None, "total_kwh": None})
     validate("/history/range", {"status": "loading", "fetched_at": None, "first_month": None})
-    validate("/history/range", {"status": "ok", "fetched_at": 1.0, "first_month": None})   # no data
+    validate("/history/range", {"status": "ok", "fetched_at": 1.0, "first_month": None})  # no data
     validate("/history/range", {"status": "error", "fetched_at": None, "first_month": None, "error": "x"})
 
 

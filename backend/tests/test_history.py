@@ -90,7 +90,7 @@ def test_missing_month_is_loading_then_ok(store, clock):
 
     done = check("/history/month", svc.month(2026, 12))
     assert done["status"] == "ok" and done["fetched_at"] == clock.t
-    assert [d["kwh"] for d in done["days"]] == [3.12, 0.0, 1.07]    # zero stays zero
+    assert [d["kwh"] for d in done["days"]] == [3.12, 0.0, 1.07]  # zero stays zero
     assert done["total_kwh"] == 4.19
     assert fetcher.calls == [("month", 2026, 12)]
     assert svc.status()["last_cloud_sync_at"] == clock.t and svc.status()["last_error"] is None
@@ -116,12 +116,12 @@ def test_fresh_month_is_served_from_cache_without_fetching(store, clock):
 
 def test_stale_month_returns_cache_and_refreshes_in_background(store, clock):
     store.save_month_days(2026, 12, {date(2026, 12, 18): 3.12})
-    clock.advance(60 * 60)                     # the data is an hour old and the TTL is 45 min
+    clock.advance(60 * 60)  # the data is an hour old and the TTL is 45 min
     fetcher = FakeFetcher(month=[DEC])
     svc = make(store, clock, fetcher)
 
     stale = check("/history/month", svc.month(2026, 12))
-    assert stale["status"] == "ok" and len(stale["days"]) == 1     # stale data right away
+    assert stale["status"] == "ok" and len(stale["days"]) == 1  # stale data right away
     assert svc.process_one() is True
     fresh = check("/history/month", svc.month(2026, 12))
     assert len(fresh["days"]) == 3 and fresh["fetched_at"] == clock.t
@@ -188,11 +188,11 @@ def test_failed_fetch_gives_error_and_retries_only_after_the_delay(store, clock)
     assert failed["status"] == "error" and failed["error"] == "no internet"
     assert svc.status()["last_error"] == "no internet"
 
-    clock.advance(30)                                               # too early to retry
+    clock.advance(30)  # too early to retry
     assert svc.month(2026, 12)["status"] == "error"
     assert svc.process_one() is False and len(fetcher.calls) == 1
 
-    clock.advance(31)                                               # more than 60 s have passed
+    clock.advance(31)  # more than 60 s have passed
     assert svc.month(2026, 12)["status"] == "loading"
     svc.process_one()
     assert check("/history/month", svc.month(2026, 12))["status"] == "ok"
@@ -205,8 +205,8 @@ def test_stale_data_with_recent_error_is_served_without_hammering(store, clock):
     fetcher = FakeFetcher(month=[FetchError("boom")])
     svc = make(store, clock, fetcher)
     svc.month(2026, 12)
-    svc.process_one()                                               # the refresh failed
-    for _ in range(3):                                              # the widget keeps asking every few seconds
+    svc.process_one()  # the refresh failed
+    for _ in range(3):  # the widget keeps asking every few seconds
         again = check("/history/month", svc.month(2026, 12))
         assert again["status"] == "ok" and len(again["days"]) == 1  # stale data still available
     assert svc.process_one() is False and len(fetcher.calls) == 1
@@ -218,7 +218,7 @@ def test_invalid_data_from_fetcher_is_reported_as_error(store, clock):
     svc.process_one()
     result = check("/history/month", svc.month(2026, 12))
     assert result["status"] == "error" and "kWh" in result["error"]
-    assert store.month_days(2026, 12) == []                         # nothing was saved
+    assert store.month_days(2026, 12) == []  # nothing was saved
 
 
 def test_unexpected_exception_does_not_kill_the_service(store, clock):
@@ -245,11 +245,11 @@ def test_rate_limit_blocks_and_retries_automatically(store, clock):
         clock.advance(delay)
 
     assert svc.month(2026, 12)["status"] == "loading"
-    svc.process_one(wait=wait)                                      # rate limit: the job goes back to the queue
+    svc.process_one(wait=wait)  # rate limit: the job goes back to the queue
     assert svc.status()["pending"] == 1 and "limit" in svc.status()["last_error"]
-    assert svc.month(2026, 12)["status"] == "loading"               # still in progress, no error message
+    assert svc.month(2026, 12)["status"] == "loading"  # still in progress, no error message
 
-    svc.process_one(wait=wait)                                      # waits the full 60 s and retries
+    svc.process_one(wait=wait)  # waits the full 60 s and retries
     assert waits == [60.0]
     assert check("/history/month", svc.month(2026, 12))["status"] == "ok"
     assert len(fetcher.calls) == 2 and svc.status()["pending"] == 0
@@ -261,7 +261,7 @@ def test_requests_are_spaced_by_the_pause(store, clock):
     waits = []
     svc.month(2026, 12)
     svc.month(2026, 11)
-    svc.process_one(wait=lambda d: waits.append(d))                 # the first request without waiting
+    svc.process_one(wait=lambda d: waits.append(d))  # the first request without waiting
     svc.process_one(wait=lambda d: (waits.append(d), clock.advance(d)))
     assert waits == [2.0]
 
@@ -272,7 +272,7 @@ def test_wait_can_abort_and_job_returns_to_queue(store, clock):
     svc.month(2026, 12)
     svc.process_one()
     svc.month(2026, 11)
-    assert svc.process_one(wait=lambda d: True) is False            # stop during the pause
+    assert svc.process_one(wait=lambda d: True) is False  # stop during the pause
     assert len(fetcher.calls) == 1 and svc.status()["pending"] == 1
     clock.advance(10)
     assert svc.process_one() is True and len(fetcher.calls) == 2
@@ -307,7 +307,7 @@ def test_background_thread_fetches_and_stops_cleanly():
     finally:
         svc.stop()
     assert not any(t.name == "history-fetcher" and t.is_alive() for t in threading.enumerate())
-    svc.stop()                                                      # stopping again does no harm
+    svc.stop()  # stopping again does no harm
     store.close()
 
 
@@ -331,7 +331,7 @@ def test_range_stops_when_data_starts_after_january(store, clock):
     assert svc.data_range()["status"] == "loading"
     result = drive_range(svc)
     assert result["first_month"] == {"year": 2026, "month": 5}
-    assert fetcher.calls == [("year", 2026)]                      # one cloud request
+    assert fetcher.calls == [("year", 2026)]  # one cloud request
 
 
 def test_range_continues_to_previous_year_when_data_starts_in_january(store, clock):
@@ -353,7 +353,7 @@ def test_range_without_any_data_is_ok_and_null(store, clock):
     fetcher = FakeFetcher(year=[{}, {}])
     result = drive_range(make(store, clock, fetcher))
     assert result["status"] == "ok" and result["first_month"] is None
-    assert len(fetcher.calls) == 2                                # the current year and one back, no further searching
+    assert len(fetcher.calls) == 2  # the current year and one back, no further searching
 
 
 def test_range_checks_previous_year_when_current_year_is_still_empty(store, clock):
@@ -392,7 +392,7 @@ def test_range_fetched_at_is_the_oldest_involved_fetch(store, clock):
     svc.process_one()
     clock.advance(10)
     result = drive_range(svc)
-    assert result["fetched_at"] == start                           # the older of the two year views
+    assert result["fetched_at"] == start  # the older of the two year views
 
 
 def test_range_works_behind_the_api(store, clock):

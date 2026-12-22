@@ -50,14 +50,9 @@ def classify_error(text: str, *, prefix: str = "") -> FetchError:
     if "REQUEST_TOO_FREQUENTLY" in upper:
         return RateLimitedError(message)
     if "USER_PASSWD_WRONG" in upper:
-        return FetchError(
-            f"{message} (wrong Tuya password; update it with: "
-            "python -m energy_backend.config set-password)"
-        )
+        return FetchError(f"{message} (wrong Tuya password; update it with: python -m energy_backend.config set-password)")
     if "API_NOT_FOUND" in upper or "ILLEGAL_ACCESS" in upper:
-        return FetchError(
-            f"{message} (the cloud rejected the action; the API may have changed, see docs/TUYA_API.md §12)"
-        )
+        return FetchError(f"{message} (the cloud rejected the action; the API may have changed, see docs/TUYA_API.md §12)")
     return FetchError(message)
 
 
@@ -127,11 +122,7 @@ class CloudFetcher:
                 raise
             except Exception as exc:
                 upper = (str(exc) or "").upper()
-                if (
-                    "USER_PASSWD_WRONG" in upper
-                    or "USER_SESSION_INVALID" in upper
-                    or exc.__class__.__name__ in {"InvalidAuthentication", "InvalidUserSession"}
-                ):
+                if "USER_PASSWD_WRONG" in upper or "USER_SESSION_INVALID" in upper or exc.__class__.__name__ in {"InvalidAuthentication", "InvalidUserSession"}:
                     # The next attempt will create a new session and re-read the password from keyring/env.
                     self._api = None
                 raise classify_error(
@@ -206,18 +197,14 @@ class CloudFetcher:
         return out
 
 
-def tuya_api_factory(
-    username: str, password_getter: Callable[[], str], country_code: int
-) -> Callable[[], Any]:
+def tuya_api_factory(username: str, password_getter: Callable[[], str], country_code: int) -> Callable[[], Any]:
     """`TuyaAPI` factory; the module and password are fetched only on a login attempt."""
 
     def factory() -> Any:
         try:
             from .tuya.api import TuyaAPI
         except ImportError as exc:
-            raise FetchError(
-                "Missing tuya module: copy it as described in backend/energy_backend/tuya/README.md"
-            ) from exc
+            raise FetchError("Missing tuya module: copy it as described in backend/energy_backend/tuya/README.md") from exc
         try:
             password = password_getter()
         except ConfigError as exc:
@@ -270,8 +257,7 @@ def probe(
         if index + 1 < len(steps):
             sleep(pause)
     if failures == 0:
-        out("Check that the values match the LEDVANCE SMART+ app and that the months "
-            "with data start from the socket's first month in service.")
+        out("Check that the values match the LEDVANCE SMART+ app and that the months with data start from the socket's first month in service.")
     return 0 if failures == 0 else 1
 
 
@@ -282,9 +268,7 @@ def _cli(argv: list[str] | None = None) -> int:
 
     from .config import get_password, load_config
 
-    parser = argparse.ArgumentParser(
-        prog="python -m energy_backend.cloud", description="Tuya cloud connection diagnostics."
-    )
+    parser = argparse.ArgumentParser(prog="python -m energy_backend.cloud", description="Tuya cloud connection diagnostics.")
     sub = parser.add_subparsers(dest="command", required=True)
     probe_cmd = sub.add_parser("probe", help="fetch the total, current month and year and show raw replies")
     probe_cmd.add_argument("--config", help="path to config.toml")

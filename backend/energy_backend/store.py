@@ -69,8 +69,8 @@ class StoreError(Exception):
 
 class Freshness(Enum):
     MISSING = "missing"  # never fetched
-    STALE = "stale"      # data exists, but needs refreshing
-    FRESH = "fresh"      # nothing to do
+    STALE = "stale"  # data exists, but needs refreshing
+    FRESH = "fresh"  # nothing to do
 
 
 @dataclass(frozen=True)
@@ -113,12 +113,7 @@ def _check_month(year: int, month: int) -> None:
 
 
 def _kwh(value: object) -> float:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
-        or value < 0
-    ):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
         raise StoreError(f"kWh must be a finite number >= 0, got {value!r}")
     return float(value)
 
@@ -182,9 +177,7 @@ class Store:
         with self._lock:
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
-                raise StoreError(
-                    f"Database has a newer schema ({version}) than the supported one ({SCHEMA_VERSION})."
-                )
+                raise StoreError(f"Database has a newer schema ({version}) than the supported one ({SCHEMA_VERSION}).")
             if not in_memory:
                 self._db.execute("PRAGMA journal_mode=WAL")
             self._db.executescript(_SCHEMA)
@@ -232,8 +225,7 @@ class Store:
             self._db.execute("DELETE FROM days WHERE date >= ? AND date < ?", (first, nxt))
             self._db.executemany("INSERT INTO days (date, kwh) VALUES (?, ?)", rows)
             self._db.execute(
-                "INSERT INTO month_sync (year, month, fetched_at) VALUES (?, ?, ?) "
-                "ON CONFLICT(year, month) DO UPDATE SET fetched_at = excluded.fetched_at",
+                "INSERT INTO month_sync (year, month, fetched_at) VALUES (?, ?, ?) ON CONFLICT(year, month) DO UPDATE SET fetched_at = excluded.fetched_at",
                 (year, month, stamp),
             )
 
@@ -251,9 +243,7 @@ class Store:
     def month_fetched_at(self, year: int, month: int) -> float | None:
         _check_month(year, month)
         with self._lock:
-            row = self._db.execute(
-                "SELECT fetched_at FROM month_sync WHERE year = ? AND month = ?", (year, month)
-            ).fetchone()
+            row = self._db.execute("SELECT fetched_at FROM month_sync WHERE year = ? AND month = ?", (year, month)).fetchone()
         return row[0] if row else None
 
     def month_state(self, year: int, month: int) -> Freshness:
@@ -280,25 +270,20 @@ class Store:
             self._db.execute("DELETE FROM months WHERE year = ?", (year,))
             self._db.executemany("INSERT INTO months (year, month, kwh) VALUES (?, ?, ?)", rows)
             self._db.execute(
-                "INSERT INTO year_sync (year, fetched_at) VALUES (?, ?) "
-                "ON CONFLICT(year) DO UPDATE SET fetched_at = excluded.fetched_at",
+                "INSERT INTO year_sync (year, fetched_at) VALUES (?, ?) ON CONFLICT(year) DO UPDATE SET fetched_at = excluded.fetched_at",
                 (year, stamp),
             )
 
     def year_months(self, year: int) -> dict[int, float]:
         _check_year(year)
         with self._lock:
-            rows = self._db.execute(
-                "SELECT month, kwh FROM months WHERE year = ? ORDER BY month", (year,)
-            ).fetchall()
+            rows = self._db.execute("SELECT month, kwh FROM months WHERE year = ? ORDER BY month", (year,)).fetchall()
         return dict(rows)
 
     def year_fetched_at(self, year: int) -> float | None:
         _check_year(year)
         with self._lock:
-            row = self._db.execute(
-                "SELECT fetched_at FROM year_sync WHERE year = ?", (year,)
-            ).fetchone()
+            row = self._db.execute("SELECT fetched_at FROM year_sync WHERE year = ?", (year,)).fetchone()
         return row[0] if row else None
 
     def year_state(self, year: int) -> Freshness:
@@ -311,8 +296,7 @@ class Store:
         value, stamp = _kwh(kwh), self._stamp(fetched_at)
         with self._lock, self._db:
             self._db.execute(
-                "INSERT INTO total (id, kwh, fetched_at) VALUES (1, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET kwh = excluded.kwh, fetched_at = excluded.fetched_at",
+                "INSERT INTO total (id, kwh, fetched_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET kwh = excluded.kwh, fetched_at = excluded.fetched_at",
                 (value, stamp),
             )
 

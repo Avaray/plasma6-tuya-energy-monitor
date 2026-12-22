@@ -81,9 +81,7 @@ def check_month(payload: Any) -> None:
     if status == "error":
         return
     if status == "loading":
-        assert payload["fetched_at"] is None and payload["days"] == [] and payload["total_kwh"] is None, (
-            "/history/month: status loading requires fetched_at=null, days=[], total_kwh=null"
-        )
+        assert payload["fetched_at"] is None and payload["days"] == [] and payload["total_kwh"] is None, "/history/month: status loading requires fetched_at=null, days=[], total_kwh=null"
         return
     assert _is_number(payload["fetched_at"]), "/history/month: fetched_at must be a number"
     assert isinstance(payload["days"], list)
@@ -107,9 +105,7 @@ def check_year(payload: Any) -> None:
     if status == "error":
         return
     if status == "loading":
-        assert payload["fetched_at"] is None and payload["months"] == [] and payload["total_kwh"] is None, (
-            "/history/year: status loading requires fetched_at=null, months=[], total_kwh=null"
-        )
+        assert payload["fetched_at"] is None and payload["months"] == [] and payload["total_kwh"] is None, "/history/year: status loading requires fetched_at=null, months=[], total_kwh=null"
         return
     assert _is_number(payload["fetched_at"])
     months = payload["months"]
@@ -138,9 +134,7 @@ def check_range(payload: Any) -> None:
     if status == "error":
         return
     if status == "loading":
-        assert payload["fetched_at"] is None and payload["first_month"] is None, (
-            "/history/range: status loading requires fetched_at=null and first_month=null"
-        )
+        assert payload["fetched_at"] is None and payload["first_month"] is None, "/history/range: status loading requires fetched_at=null and first_month=null"
         return
     assert _is_number(payload["fetched_at"]), "/history/range: fetched_at must be a number"
     first = payload["first_month"]

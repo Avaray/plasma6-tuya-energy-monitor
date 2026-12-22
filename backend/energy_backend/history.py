@@ -90,10 +90,8 @@ class HistoryService:
             key,
             self.store.month_state(year, month),
             ok=lambda: self._month_ok(year, month),
-            loading=lambda: {**base, "status": "loading", "fetched_at": None,
-                             "days": [], "total_kwh": None},
-            error=lambda msg: {**base, "status": "error", "fetched_at": None,
-                               "days": [], "total_kwh": None, "error": msg},
+            loading=lambda: {**base, "status": "loading", "fetched_at": None, "days": [], "total_kwh": None},
+            error=lambda msg: {**base, "status": "error", "fetched_at": None, "days": [], "total_kwh": None, "error": msg},
         )
 
     def year(self, year: int) -> dict[str, Any]:
@@ -102,10 +100,8 @@ class HistoryService:
             key,
             self.store.year_state(year),
             ok=lambda: self._year_ok(year),
-            loading=lambda: {"year": year, "status": "loading", "fetched_at": None,
-                             "months": [], "total_kwh": None},
-            error=lambda msg: {"year": year, "status": "error", "fetched_at": None,
-                               "months": [], "total_kwh": None, "error": msg},
+            loading=lambda: {"year": year, "status": "loading", "fetched_at": None, "months": [], "total_kwh": None},
+            error=lambda msg: {"year": year, "status": "error", "fetched_at": None, "months": [], "total_kwh": None, "error": msg},
         )
 
     def total(self) -> dict[str, Any]:
@@ -114,8 +110,7 @@ class HistoryService:
             self.store.total_state(),
             ok=self._total_ok,
             loading=lambda: {"status": "loading", "fetched_at": None, "total_kwh": None},
-            error=lambda msg: {"status": "error", "fetched_at": None,
-                               "total_kwh": None, "error": msg},
+            error=lambda msg: {"status": "error", "fetched_at": None, "total_kwh": None, "error": msg},
         )
 
     def data_range(self) -> dict[str, Any]:
@@ -136,8 +131,7 @@ class HistoryService:
             if payload["status"] == "loading":
                 return {"status": "loading", "fetched_at": None, "first_month": None}
             if payload["status"] == "error":
-                return {"status": "error", "fetched_at": None, "first_month": None,
-                        "error": payload["error"]}
+                return {"status": "error", "fetched_at": None, "first_month": None, "error": payload["error"]}
             fetched.append(payload["fetched_at"])
             months = [m["month"] for m in payload["months"] if m["kwh"] is not None]
             if months:
@@ -309,9 +303,7 @@ class HistoryService:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop = threading.Event()
-        self._thread = threading.Thread(
-            target=self.run, args=(self._stop,), name="history-fetcher", daemon=True
-        )
+        self._thread = threading.Thread(target=self.run, args=(self._stop,), name="history-fetcher", daemon=True)
         self._thread.start()
 
     def stop(self, timeout: float = 5.0) -> None:

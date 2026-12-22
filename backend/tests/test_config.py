@@ -88,9 +88,7 @@ def test_require_local():
     c = cfg.parse_config(MINIMAL)
     with pytest.raises(ConfigError, match="ip, local_key"):
         c.require_local()
-    full = cfg.parse_config(
-        {**MINIMAL, "device": {"dev_id": "x", "ip": "192.168.0.5", "local_key": "k3y"}}
-    )
+    full = cfg.parse_config({**MINIMAL, "device": {"dev_id": "x", "ip": "192.168.0.5", "local_key": "k3y"}})
     assert full.require_local() == ("192.168.0.5", "k3y")
 
 
@@ -106,11 +104,7 @@ def test_example_config_is_valid_once_placeholders_are_filled(tmp_path):
     text = EXAMPLE.read_text(encoding="utf-8")
     with pytest.raises(ConfigError, match="placeholder"):
         cfg.load_config(write_config(tmp_path, text))
-    filled = (
-        text.replace("ENTER_YOUR_DEV_ID", "dev123")
-        .replace("ENTER_YOUR_LOCAL_KEY", "key456")
-        .replace("your@email", "me@example.com")
-    )
+    filled = text.replace("ENTER_YOUR_DEV_ID", "dev123").replace("ENTER_YOUR_LOCAL_KEY", "key456").replace("your@email", "me@example.com")
     c = cfg.load_config(write_config(tmp_path, filled))
     assert c.device.dev_id == "dev123"
     assert c.device.ip == "192.168.0.50"
@@ -141,17 +135,13 @@ def test_permissions_are_enforced(tmp_path):
 
 def test_default_config_path(tmp_path):
     assert cfg.default_config_path({"ENERGY_MONITOR_CONFIG": "/x/y.toml"}) == Path("/x/y.toml")
-    assert cfg.default_config_path({"XDG_CONFIG_HOME": str(tmp_path)}) == (
-        tmp_path / "energy-monitor" / "config.toml"
-    )
+    assert cfg.default_config_path({"XDG_CONFIG_HOME": str(tmp_path)}) == (tmp_path / "energy-monitor" / "config.toml")
     assert cfg.default_config_path({}).parts[-2:] == ("energy-monitor", "config.toml")
 
 
 def test_default_cache_path(tmp_path):
     assert cfg.default_cache_path({"ENERGY_MONITOR_CACHE": "/x/cache.db"}) == Path("/x/cache.db")
-    assert cfg.default_cache_path({"XDG_DATA_HOME": str(tmp_path)}) == (
-        tmp_path / "energy-monitor" / "history.sqlite3"
-    )
+    assert cfg.default_cache_path({"XDG_DATA_HOME": str(tmp_path)}) == (tmp_path / "energy-monitor" / "history.sqlite3")
     assert cfg.default_cache_path({}).parts[-3:] == ("share", "energy-monitor", "history.sqlite3")
 
 
@@ -192,10 +182,7 @@ def test_store_password():
 
 
 def test_cli_check_prints_no_secrets(tmp_path, capsys, monkeypatch):
-    text = (
-        '[device]\ndev_id = "dev123"\nip = "192.168.0.7"\nlocal_key = "SUPERSECRET"\n'
-        '[cloud]\nusername = "me@example.com"\n'
-    )
+    text = '[device]\ndev_id = "dev123"\nip = "192.168.0.7"\nlocal_key = "SUPERSECRET"\n[cloud]\nusername = "me@example.com"\n'
     path = write_config(tmp_path, text)
     monkeypatch.setenv(cfg.ENV_PASSWORD, "PASSWORD123")
     assert cfg._cli(["check", "--config", str(path)]) == 0
@@ -213,16 +200,7 @@ def test_cli_check_reports_errors(tmp_path, capsys):
 
 
 def test_update_config_file_patches_values_preserving_rest(tmp_path):
-    text = (
-        "# header comment\n"
-        "[device]\n"
-        'dev_id = "dev123"  # device\n'
-        'ip = "192.168.0.50"  # reservation in the router\n'
-        'local_key = "SECRET"\n\n'
-        "[cloud]\n"
-        'username = "old@example.com"\n'
-        "country_code = 48\n"
-    )
+    text = '# header comment\n[device]\ndev_id = "dev123"  # device\nip = "192.168.0.50"  # reservation in the router\nlocal_key = "SECRET"\n\n[cloud]\nusername = "old@example.com"\ncountry_code = 48\n'
     path = write_config(tmp_path, text)
     applied = cfg.update_config_file(path, ip="192.168.1.77", username="new@example.com")
     assert applied == {"ip": "192.168.1.77", "username": "new@example.com"}
@@ -252,8 +230,7 @@ def test_update_config_file_rejects_bad_country(tmp_path):
 def test_update_config_file_can_set_local_key_for_installer(tmp_path):
     path = write_config(
         tmp_path,
-        '[device]\ndev_id = "ENTER_YOUR_DEV_ID"\nlocal_key = "ENTER_YOUR_LOCAL_KEY"\n'
-        '[cloud]\nusername = "u"\n',
+        '[device]\ndev_id = "ENTER_YOUR_DEV_ID"\nlocal_key = "ENTER_YOUR_LOCAL_KEY"\n[cloud]\nusername = "u"\n',
     )
     applied = cfg.update_config_file(path, local_key="key123", dev_id="dev456")
     assert applied == {"local_key": "key123", "dev_id": "dev456"}

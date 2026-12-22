@@ -58,9 +58,7 @@ def build_history(
     """SQLite cache + fetch queue + cloud client, according to the configuration."""
     store = Store(
         cache_path if cache_path is not None else default_cache_path(),
-        policy=FreshnessPolicy(
-            current_ttl_seconds=config.cloud.refresh_current_month_minutes * 60
-        ),
+        policy=FreshnessPolicy(current_ttl_seconds=config.cloud.refresh_current_month_minutes * 60),
     )
     factory = api_factory or tuya_api_factory(
         config.cloud.username,
@@ -89,10 +87,15 @@ def _default_restart_hook() -> None:
         time.sleep(0.5)
         ok = False
         try:
-            ok = subprocess.run(
-                ["systemctl", "--user", "restart", SERVICE_NAME],
-                capture_output=True, timeout=30, check=False,
-            ).returncode == 0
+            ok = (
+                subprocess.run(
+                    ["systemctl", "--user", "restart", SERVICE_NAME],
+                    capture_output=True,
+                    timeout=30,
+                    check=False,
+                ).returncode
+                == 0
+            )
         except Exception:
             ok = False
         if not ok:
@@ -132,13 +135,11 @@ def build_app(
             "last_error": device["last_error"] or cloud.get("last_error"),
         }
 
-    resolved_config_path = Path(config_path).expanduser() if config_path \
-        else default_config_path()
+    resolved_config_path = Path(config_path).expanduser() if config_path else default_config_path()
     store_pw = password_store or store_password
 
     def set_password(username: str | None, password: str) -> None:
-        resolved = username or read_public_config(resolved_config_path)["username"] \
-            or config.cloud.username
+        resolved = username or read_public_config(resolved_config_path)["username"] or config.cloud.username
         if not resolved:
             raise ConfigError("No login to store the password for (save username first)")
         store_pw(resolved, password)

@@ -19,6 +19,7 @@ Usage: scripts/dev.sh <command> [arguments]
   setup           create backend/.venv and install dependencies (with pytest)
   test [...]      run the backend tests (arguments go to pytest)
   lint [...]      static analysis of the Python code (ruff; arguments go to ruff)
+  fmt [...]       format the Python code (ruff format; arguments go to ruff)
   mock [...]      run the backend mock (tools/mock_backend.py)
   check-config    check ~/.config/energy-monitor/config.toml
   probe-local [...]  show raw socket responses (determining DP 18/19/20 scales)
@@ -87,6 +88,19 @@ case "$cmd" in
         "$ROOT/backend/tests" "$ROOT/widget/tests" "$@"
     else
       py -m ruff check "$ROOT/backend/energy_backend" "$ROOT/tools" \
+        "$ROOT/backend/tests" "$ROOT/widget/tests" "$@"
+    fi
+    ;;
+  fmt)
+    if ! py -c "import ruff" 2>/dev/null && [[ ! -x "$VENV/bin/ruff" ]]; then
+      echo "Missing ruff. Install: $VENV/bin/pip install -r $BACKEND/requirements-dev.txt" >&2
+      exit 1
+    fi
+    if [[ -x "$VENV/bin/ruff" ]]; then
+      "$VENV/bin/ruff" format "$ROOT/backend/energy_backend" "$ROOT/tools" \
+        "$ROOT/backend/tests" "$ROOT/widget/tests" "$@"
+    else
+      py -m ruff format "$ROOT/backend/energy_backend" "$ROOT/tools" \
         "$ROOT/backend/tests" "$ROOT/widget/tests" "$@"
     fi
     ;;

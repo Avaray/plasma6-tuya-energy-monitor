@@ -23,12 +23,10 @@ class UnavailableHistory:
         self.message = message
 
     def month(self, year, month):
-        return {"year": year, "month": month, "status": "error", "fetched_at": None,
-                "days": [], "total_kwh": None, "error": self.message}
+        return {"year": year, "month": month, "status": "error", "fetched_at": None, "days": [], "total_kwh": None, "error": self.message}
 
     def year(self, year):
-        return {"year": year, "status": "error", "fetched_at": None,
-                "months": [], "total_kwh": None, "error": self.message}
+        return {"year": year, "status": "error", "fetched_at": None, "months": [], "total_kwh": None, "error": self.message}
 
     def total(self):
         return {"status": "error", "fetched_at": None, "total_kwh": None, "error": self.message}
@@ -45,13 +43,11 @@ class StubHistory:
 
     def month(self, year, month):
         self.calls.append(("month", year, month))
-        return {"year": year, "month": month, "status": "ok", "fetched_at": 1.0,
-                "days": [{"date": f"{year}-{month:02d}-01", "kwh": 1.5}], "total_kwh": 1.5}
+        return {"year": year, "month": month, "status": "ok", "fetched_at": 1.0, "days": [{"date": f"{year}-{month:02d}-01", "kwh": 1.5}], "total_kwh": 1.5}
 
     def year(self, year):
         self.calls.append(("year", year))
-        return {"year": year, "status": "ok", "fetched_at": 1.0,
-                "months": [{"month": m, "kwh": None} for m in range(1, 13)], "total_kwh": None}
+        return {"year": year, "status": "ok", "fetched_at": 1.0, "months": [{"month": m, "kwh": None} for m in range(1, 13)], "total_kwh": None}
 
     def total(self):
         self.calls.append(("total",))
@@ -63,8 +59,7 @@ class StubHistory:
 
 
 def health():
-    return {"status": "ok", "device_online": True, "last_live_at": 1.0,
-            "last_cloud_sync_at": None, "last_error": None}
+    return {"status": "ok", "device_online": True, "last_live_at": 1.0, "last_cloud_sync_at": None, "last_error": None}
 
 
 def make_api(history=None, samples=30):
@@ -261,25 +256,31 @@ class StubSettings:
 def make_api_with_settings():
     stub = StubSettings()
     buf = LiveBuffer(5)
-    api = Api(buf, 5.0, StubHistory(), health, config_info=lambda: dict(stub.info),
-              config_update=stub.update_config, password_set=stub.set_password,
-              restart=stub.restart)
+    api = Api(buf, 5.0, StubHistory(), health, config_info=lambda: dict(stub.info), config_update=stub.update_config, password_set=stub.set_password, restart=stub.restart)
     return api, stub
 
 
 def test_post_config_updates_and_reports_restart_required():
     api, stub = make_api_with_settings()
-    payload = api.handle("/config", {}, method="POST",
-                         body={"ip": "192.168.1.77", "username": "nowy@example.com"})
+    payload = api.handle("/config", {}, method="POST", body={"ip": "192.168.1.77", "username": "nowy@example.com"})
     assert payload["status"] == "ok" and payload["restart_required"] is True
     assert payload["ip"] == "192.168.1.77" and payload["username"] == "nowy@example.com"
     assert stub.config_updates == [{"ip": "192.168.1.77", "username": "nowy@example.com"}]
 
 
-@pytest.mark.parametrize("body", [
-    {}, {"ip": ""}, {"ip": "not-an-ip"}, {"ip": 123}, {"username": ""},
-    {"username": "no-at"}, {"username": "a b@example.com"}, {"foo": "bar"},
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"ip": ""},
+        {"ip": "not-an-ip"},
+        {"ip": 123},
+        {"username": ""},
+        {"username": "no-at"},
+        {"username": "a b@example.com"},
+        {"foo": "bar"},
+    ],
+)
 def test_post_config_rejects_invalid_bodies(body):
     api, stub = make_api_with_settings()
     with pytest.raises(ApiError) as exc:
@@ -297,8 +298,7 @@ def test_get_config_returns_public_info_without_secrets():
 
 def test_post_password_stores_without_echoing_secret():
     api, stub = make_api_with_settings()
-    payload = api.handle("/password", {}, method="POST",
-                         body={"username": "me@example.com", "password": "secret"})
+    payload = api.handle("/password", {}, method="POST", body={"username": "me@example.com", "password": "secret"})
     assert payload == {"status": "ok"}
     assert stub.passwords == [("me@example.com", "secret")]
     assert "secret" not in json.dumps(payload)
@@ -321,8 +321,7 @@ def test_post_restart_calls_hook():
 
 def test_settings_endpoints_unavailable_without_callbacks():
     api = make_api()
-    for path, body in (("/config", {"ip": "192.168.0.1"}), ("/password", {"password": "x"}),
-                       ("/restart", None)):
+    for path, body in (("/config", {"ip": "192.168.0.1"}), ("/password", {"password": "x"}), ("/restart", None)):
         with pytest.raises(ApiError) as exc:
             api.handle(path, {}, method="POST", body=body)
         assert exc.value.status == 503
@@ -349,22 +348,19 @@ def test_http_post_roundtrip_and_foreign_host_rejected():
     try:
         port = srv.server_address[1]
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("POST", "/config", body=json.dumps({"ip": "10.0.0.9"}),
-                     headers={"Content-Type": "application/json", "Host": "127.0.0.1"})
+        conn.request("POST", "/config", body=json.dumps({"ip": "10.0.0.9"}), headers={"Content-Type": "application/json", "Host": "127.0.0.1"})
         resp = conn.getresponse()
         assert resp.status == 200 and json.loads(resp.read())["ip"] == "10.0.0.9"
         conn.close()
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("POST", "/config", body=json.dumps({"ip": "10.0.0.10"}),
-                     headers={"Content-Type": "application/json", "Host": "evil.example"})
+        conn.request("POST", "/config", body=json.dumps({"ip": "10.0.0.10"}), headers={"Content-Type": "application/json", "Host": "evil.example"})
         resp = conn.getresponse()
         assert resp.status == 403
         resp.read()
         conn.close()
         assert stub.config_updates == [{"ip": "10.0.0.9"}]  # a foreign Host never reached the handler
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("POST", "/config", body="{not json",
-                     headers={"Content-Type": "application/json", "Host": "127.0.0.1"})
+        conn.request("POST", "/config", body="{not json", headers={"Content-Type": "application/json", "Host": "127.0.0.1"})
         resp = conn.getresponse()
         assert resp.status == 400
         resp.read()
