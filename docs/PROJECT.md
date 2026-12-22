@@ -23,7 +23,8 @@ For a short introduction and installation instructions see the [README](../READM
 ## What it does
 
 - **Live readout** (LAN, TinyTuya, datapoints 18–20): instant power, voltage and current refreshed every few seconds, shown as a bright-green bar chart next to the clock.
-- **History** (Tuya cloud, SQLite cache): calendar-like browsing of days and months with kWh totals, daily/monthly averages, peaks, and cost calculation (`kWh × price`) — without repeating cloud queries.
+- **History** (Tuya cloud, SQLite cache): calendar-like browsing of days and months with kWh totals, daily/monthly averages, peaks, and cost calculation (`kWh × price`) — without repeating cloud queries. Clicking a day with data opens its **hourly breakdown**: 24 bars plus per-hour kWh/cost.
+- **Plug discovery**: the installer (and the widget settings, via the backend) can scan the LAN for Tuya plugs and fill in the plug's IP address and device id automatically; only the `local_key` may still need entering manually.
 - **One login session**: the backend runs as a `systemd --user` service and exposes a local HTTP API on `127.0.0.1:8787`. The widget never talks to Tuya and never logs in; a single long-lived backend session also avoids Tuya's login rate limits.
 - **Missing data is not zero**: a day without data is rendered as “no data”, distinct from a measured 0.00 kWh.
 
@@ -84,6 +85,7 @@ backend/
     cloud.py                    # cloud history fetcher (one session)
     history.py                  # cache-first service + fetch queue/throttling
     store.py                    # SQLite cache + freshness rules
+    discovery.py                # LAN scan for Tuya plugs (TinyTuya UDP broadcasts; CLI + POST /discover)
     tuya/                       # vendored login/API layer (MIT, see tuya/LICENSE)
   tests/                        # backend test suite (fakes for Tuya cloud + plug)
   config.example.toml           # template for ~/.config/energy-monitor/config.toml
@@ -114,9 +116,10 @@ ruff.toml                       # lint configuration (vendored tuya/ excluded)
 | `config.py`     | Strict TOML validation (unknown sections/keys rejected), permission check (0600), password lookup (keyring first, env fallback), partial file updates that preserve comments                                   |
 | `local.py`      | `LocalPoller` thread: persistent TinyTuya connection, DP merging for partial replies, exponential backoff, `probe` CLI for raw replies                                                                         |
 | `livebuffer.py` | Thread-safe ring buffer sized for the configured time window                                                                                                                                                   |
-| `cloud.py`      | `CloudFetcher`: translation of month-days / year-months / total queries into mobile-API actions, error classification (rate limit vs. bad password vs. changed API), session reset on invalid session/password |
+| `cloud.py`      | `CloudFetcher`: translation of month-days / day-hours / year-months / total queries into mobile-API actions, error classification (rate limit vs. bad password vs. changed API), session reset on invalid session/password |
 | `history.py`    | `HistoryService`: cache-first answers, single-worker fetch queue, 2 s pause between requests, 60 s backoff after rate limiting, 60 s error-retry suppression, data-range discovery walking years backwards     |
 | `store.py`      | SQLite schema and freshness policy (below)                                                                                                                                                                     |
+| `discovery.py`  | `discover_plugs()`: LAN scan via TinyTuya's UDP broadcast listener (IP + device id from the broadcast; `local_key` only if TinyTuya already knows it), CLI with an interactive picker (`--interactive`)         |
 | `tuya/`         | Vendored `TuyaAPI` login layer (RSA password encryption, request signing) from FlagX's upstream MIT project ([racinmat/ha-ledvance-tuya-resync-localkey](https://github.com/racinmat/ha-ledvance-tuya-resync-localkey)); treat as third-party code — lint-excluded, mostly covered by fake-API tests                           |
 
 All external dependencies (plug device, Tuya API, keyring) are injected through factories, which is what makes the whole backend testable offline.
@@ -135,7 +138,7 @@ The plug sometimes sends partial answers containing only changed DPs (e.g. 18+19
 
 ### Cloud history
 
-History comes from the Tuya mobile API actions documented in TUYA_API.md §6 (total `tuya.m.dp.stat.total`, month days `tuya.m.dp.stat.days.list`, year months `tuya.m.dp.rang.stat.month.list`, datapoint 17 `add_ele`). The fetcher logs in once per process; on `USER_SESSION_INVALID`/`USER_PASSWD_WRONG` the session is dropped so the next attempt re-reads the password from the keyring.
+History comes from the Tuya mobile API actions documented in TUYA_API.md §6 (total `tuya.m.dp.stat.total`, month days `tuya.m.dp.stat.days.list`, hours of a day `tuya.m.dp.rang.stat.hour.list`, year months `tuya.m.dp.rang.stat.month.list`, datapoint 17 `add_ele`). The fetcher logs in once per process; on `USER_SESSION_INVALID`/`USER_PASSWD_WRONG` the session is dropped so the next attempt re-reads the password from the keyring.
 
 Freshness rules (`store.py`):
 
@@ -144,7 +147,7 @@ Freshness rules (`store.py`):
 - A future period is trivially fresh (nothing to fetch).
 - Stale data is served immediately and refreshed in the background; a failed fetch suppresses retries for 60 s; a rate-limit error parks the whole queue for `rate_limit_backoff_seconds` (default 60 s) and the query retries itself.
 
-Storage: `~/.local/share/energy-monitor/history.sqlite3` (override with `ENERGY_MONITOR_CACHE`), WAL journal, file permissions 0600. Tables: `days` (date → kWh; only days with data — absence means “no data”, never zero), `months` (monthly sums used by the year view), `month_sync`, `year_sync`, `total` (fetch timestamps).
+Storage: `~/.local/share/energy-monitor/history.sqlite3` (override with `ENERGY_MONITOR_CACHE`), WAL journal, file permissions 0600. Tables: `days` (date → kWh; only days with data — absence means “no data”, never zero), `months` (monthly sums used by the year view), `month_sync`, `year_sync`, `total` (fetch timestamps), `hours` + `day_sync` (per-hour sums for the day view, same freshness rules and the same no-data-is-not-zero rule per hour). The schema is additive: an existing database gains the `hours` tables in place (`PRAGMA user_version` 1 → 2), old data untouched.
 
 ## HTTP API
 
@@ -155,6 +158,7 @@ Base URL: `http://127.0.0.1:8787` (configurable host/port, loopback only). Times
 | `GET /health`                     | plug online/offline, last live-read time, last cloud sync, last error                                  | Status indicator in the widget                                                  |
 | `GET /live?n=24`                  | Last `n` samples (oldest → newest): time, `power_w`, `voltage_v`, `current_a`, plus `interval_seconds` | In-memory buffer                                                                |
 | `GET /history/month?year=&month=` | Days with data, `total_kwh` (sum of days, or `null`)                                                   | Days without data are omitted, not zeroed                                       |
+| `GET /history/day?date=`          | Always 24 hours (`null` = no data), `total_kwh` (sum of the hours, or `null`)                         | Day view in the widget; hours may not add up exactly to the month's daily total (cloud rounding) |
 | `GET /history/year?year=`         | Always 12 months (`null` = no data), `total_kwh`                                                       | Year view                                                                       |
 | `GET /history/total`              | Lifetime total from the cloud                                                                          | Optional; the widget does not use it                                            |
 | `GET /history/range`              | `first_month` = first month with data or `null`                                                        | Bounds widget navigation; discovered from year views, usually 1–2 cloud queries |
@@ -162,6 +166,7 @@ Base URL: `http://127.0.0.1:8787` (configurable host/port, loopback only). Times
 | `POST /config`                    | `{ip?, username?}` → writes `config.toml`, answers `restart_required: true`                            | Widget settings; takes effect after backend restart                             |
 | `POST /password`                  | `{username?, password}` → password into the backend keyring; never echoed                              | Widget settings (see Security)                                                  |
 | `POST /restart`                   | `{"status": "restarting"}`; the backend restarts itself via `systemctl --user restart` after answering | Widget settings button                                                          |
+| `POST /discover`                  | `{timeout_seconds?}` (1–30, default 8) → `devices`: plugs found on the LAN with `ip`, `dev_id`, `version`, `name` | Widget settings “Find in network”; the `local_key` is never returned            |
 
 Example payloads:
 
@@ -185,7 +190,7 @@ GET /history/year?year=2026
  "total_kwh": 480.2}
 ```
 
-When `status` is `loading`, `fetched_at`/`total_kwh` are `null` and `days`/`months` are empty (for `/history/range`, `first_month` is `null`). A month with no data at all (before the device was added, or in the future) has empty `days` and `total_kwh: null`.
+When `status` is `loading`, `fetched_at`/`total_kwh` are `null` and `days`/`months`/`hours` are empty (for `/history/range`, `first_month` is `null`). A month with no data at all (before the device was added, or in the future) has empty `days` and `total_kwh: null`; a day in the future answers `ok` immediately with 24 `null` hours, because there is nothing to fetch yet (same rule as future months/years).
 
 The contract is shared with the mock backend: `backend/tests/contract.py` validators run against both `tools/mock_backend.py` and the real server, so the two cannot drift apart.
 
@@ -224,7 +229,7 @@ Secrets:
 - `local_key` lives only in the 0600 config file and is excluded from `repr()` so it cannot leak into logs.
 - `scripts/dev.sh check-config` prints a safe summary (including the password source: `keyring` / environment variable / missing).
 
-The widget can update `device.ip` and `cloud.username` later via `POST /config` (the patcher preserves comments and file permissions), and the password via `POST /password` into the keyring. Address/login changes take effect after a backend restart.
+The widget can update `device.ip` and `cloud.username` later via `POST /config` (the patcher preserves comments and file permissions), and the password via `POST /password` into the keyring. Address/login changes take effect after a backend restart. The settings page also has a “Find in network” button next to the socket address: it asks the backend to scan the LAN (`POST /discover`) and fills the address with the found plug (with several plugs, pick one from the combo box that appears).
 
 ## Widget
 
@@ -235,7 +240,7 @@ Package `io.github.avaray.plasma6tuyaenergymonitor` (Plasma 6, `metadata.json`):
 | `contents/ui/main.qml`                  | Data layer: `/live` + `/health` polling, history/range fetching with retry timers, navigation state, tooltip                                                           |
 | `contents/ui/CompactRepresentation.qml` | Tray/panel icon: live bar chart, dimmed when offline                                                                                                                   |
 | `contents/ui/BarChart.qml`              | Pure-QtQuick bar chart (no Plasma deps → headless-testable)                                                                                                            |
-| `contents/ui/FullRepresentation.qml`    | Popup: health status, live chart, month/year navigation bounded by `[firstMonth, today]`, day/month rows with proportional bars, summaries, loading/error/empty states |
+| `contents/ui/FullRepresentation.qml`    | Popup: health status, live chart, month/year/day navigation bounded by `[firstMonth, today]`, day/month rows with proportional bars, hourly bar chart + hour list in the day view, summaries, loading/error/empty states |
 | `contents/ui/configGeneral.qml`         | Settings page (see below)                                                                                                                                              |
 | `contents/code/history.js`              | Pure JS logic: dates, navigation, rows, cost calculation, formatting, currency list — tested without Plasma                                                            |
 | `contents/config/main.xml`              | `cfg_*` schema and defaults                                                                                                                                            |
@@ -245,7 +250,8 @@ Behaviour notes:
 - Live bars show the last `barCount` samples; the scale is the window maximum or a fixed `maxPowerW` if set. Zero/missing samples render as empty space.
 - Costs are `kWh × pricePerKwh` computed in `history.js`; a month total is the rounded kWh sum × price (not a sum of rounded daily costs). Changing the price in settings re-prices everything instantly, with no API calls.
 - Small values (< 0.1 kWh) are additionally shown in Wh, because the cloud reports energy in 10 Wh steps.
-- Late responses are ignored when the user has already switched month/year; the “today” tooltip summary refreshes every 5 minutes.
+- Late responses are ignored when the user has already switched month/year/day; the “today” tooltip summary refreshes every 5 minutes.
+- Clicking a day with data in the month view opens the day view (24 hourly bars reusing `BarChart.qml`, plus the per-hour list); the chevron buttons step day by day within `[firstMonth, today]`, and clicking the date title goes back to the month view. Hours are fetched lazily from `GET /history/day` and cached by the backend like everything else, so revisiting a day costs no cloud query.
 - Settings fields deliberately avoid fixed minimum widths: content wider than the dialog makes the KCM container scroll horizontally to the focused field, which looks like the whole window sliding in from the right.
 
 Settings (`cfg_*` keys): `language` (`en` default or `pl`; the widget ships its own EN/PL string table in `history.js`, applied immediately), `backendUrl` (default `http://127.0.0.1:8787`), `deviceIp`, `cloudUsername` (mirrors of backend values, prefilled from `GET /config`), `cloudPassword` + `savePasswordInWidget` (see Security), `pricePerKwh` (default 1.30), `currencySymbol` (dropdown of common symbols from `history.js` `CURRENCIES`, editable for custom values; default `zł`), `refreshSeconds` (1–60), `barCount` (4–48), `maxPowerW` (0 = auto). The popup
@@ -264,7 +270,7 @@ curl -fsSL https://raw.githubusercontent.com/Avaray/plasma6-tuya-energy-monitor/
 `bootstrap.sh` clones (or fast-forward updates) the repo into `~/PROJECTS/plasma6-tuya-energy-monitor` (override with `ENERGY_MONITOR_HOME` or `ENERGY_MONITOR_REPO_URL`) and runs `scripts/install.sh`, which in order:
 
 1. verifies Python ≥ 3.11, creates `backend/.venv`, installs pinned dependencies from `backend/requirements.txt`;
-2. prepares `~/.config/energy-monitor/config.toml` (chmod 600) — and, when it is still the template and a terminal is available, interactively asks for plug IP, `dev_id`, `local_key`, account e-mail, country code and password (password goes to the keyring only);
+2. prepares `~/.config/energy-monitor/config.toml` (chmod 600) — and, when it is still the template and a terminal is available, first offers to scan the LAN for Tuya plugs (`discovery.py --interactive`: pick from the list; fills IP, `dev_id`, protocol version and — only when TinyTuya already knows it — the `local_key` as prompt defaults), then asks for plug IP, `dev_id`, `local_key`, account e-mail, country code and password (password goes to the keyring only);
 3. installs the `systemd --user` unit with real repository paths substituted for the template placeholders — the template at `systemd/energy-backend.service` must never be copied verbatim, its `%h/projekt-energii` paths are placeholders;
 4. installs/upgrades the widget with `kpackagetool6`;
 5. when the user answered the prompts (or with `--enable-service`), enables and starts the backend and verifies `GET /health`.
@@ -295,7 +301,7 @@ To publish a fork under a different owner:
 
 ```bash
 scripts/dev.sh setup          # create backend/.venv + pytest/ruff
-scripts/dev.sh test           # backend tests (351 tests: unit + contract + HTTP)
+scripts/dev.sh test           # backend tests (426 tests: unit + contract + HTTP)
 scripts/dev.sh lint           # ruff (config in ruff.toml; tuya/ excluded)
 scripts/dev.sh fmt            # ruff format
 scripts/dev.sh widget-test    # headless QML/JS tests (needs PySide6, see below)
@@ -303,6 +309,7 @@ scripts/dev.sh mock           # fake backend (--loading-delay 2, --offline)
 scripts/dev.sh check-config   # validate ~/.config/energy-monitor/config.toml
 scripts/dev.sh probe-local    # raw plug replies (DP scales diagnostic)
 scripts/dev.sh probe-cloud    # raw cloud replies (account diagnostic)
+scripts/dev.sh discover       # scan the LAN for Tuya plugs (--timeout, --json, --interactive)
 scripts/dev.sh widget-install # install/upgrade the widget (kpackagetool6)
 scripts/dev.sh widget-uninstall # remove the widget (kpackagetool6)
 scripts/dev.sh widget-view    # plasmoidviewer preview (needs plasma-sdk)
@@ -316,7 +323,7 @@ Backend tests use fakes for the plug (`backend/tests/fake_tuya.py` device) and t
 ## Security model
 
 - The HTTP server binds to loopback only (enforced in config and in `make_server()`), and every request must carry a local `Host` header — this blocks DNS-rebinding reads from websites. There is no CORS grant, so browser pages cannot read responses either.
-- `POST /config`, `/password` and `/restart` are unauthenticated: any local process (of any local user) that can reach 127.0.0.1:8787 can change the plug address, overwrite the keyring password or restart the backend. This is accepted for a single-user desktop tool; do not expose the port.
+- `POST /config`, `/password`, `/restart` and `/discover` are unauthenticated: any local process (of any local user) that can reach 127.0.0.1:8787 can change the plug address, overwrite the keyring password, restart the backend or trigger a LAN scan. `/discover` returns only public data (IP, device id, protocol version, name) — never the `local_key`. This is accepted for a single-user desktop tool; do not expose the port.
 - Secrets at rest: config file 0600 (contains `local_key`), history database 0600, cloud password only in the keyring or `LEDVANCE_PASSWORD` env var.
 - Optional widget password storage: checking “save password in widget” in settings stores the password **in clear text** in the Plasma widget configuration, with an on-screen warning. Any local process and any backup of the user profile can read it. The default (unchecked) keeps the password only in the backend keyring and clears the field after sending.
 - The vendored `tuya/` package contains the upstream project's public app client id/secret constants (from its MIT-licensed public source) — these are the LEDVANCE app's published identifiers, not user credentials.
@@ -334,6 +341,7 @@ Backend tests use fakes for the plug (`backend/tests/fake_tuya.py` device) and t
 | Widget changes not visible after upgrade             | Install with `scripts/dev.sh widget-install`, then restart plasmashell: `systemctl --user restart plasma-plasmashell.service`                                                                                   |
 | History errors mention the API may have changed      | The unofficial mobile API changed; see TUYA_API.md §12 and the error classification in `cloud.py`                                                                                                               |
 | Live values look scaled wrong                        | `scripts/dev.sh probe-local` prints raw DPs; scales live in `local.py` `Scales` (confirmed values in TUYA_API.md §1)                                                                                            |
+| Discovery finds no plug                              | The plug must be powered and broadcasting on the same LAN segment (UDP 6666/6667); a longer window helps (`scripts/dev.sh discover --timeout 20`). The scan fills IP + `dev_id` only — the `local_key` still has to be entered manually unless TinyTuya already knows it |
 
 ## Known limitations and ideas
 
@@ -342,7 +350,7 @@ Still open:
 - Verify 24 h of operation without hitting Tuya login/query limits.
 - Resilience checks: no internet, backend stopped, expired session, changed password, suspend/resume and network switching; CPU/RAM measurement over hours.
 - Compare widget totals against an independent calculation for the same period, built from the raw cloud replies shown by `scripts/dev.sh probe-cloud` (TUYA_API.md §6–§8).
-- Future ideas: hour-of-day live chart, month comparison and cost forecast, price history and time-of-use tariffs, power-threshold notifications, integrating live power over time for finer daily sums than the cloud's 10 Wh steps, multiple plugs.
+- Future ideas: month comparison and cost forecast, price history and time-of-use tariffs, power-threshold notifications, integrating live power over time for finer daily sums than the cloud's 10 Wh steps, multiple plugs.
 
 Risks accepted knowingly: the unofficial Tuya mobile API can change at any time (mitigated by isolating it in `cloud.py` and fake-API tests); local-protocol access breaks when the plug's IP or `local_key` changes (re-pairing); one global electricity price re-prices the whole history (settings change applies retroactively by design).
 

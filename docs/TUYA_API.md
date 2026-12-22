@@ -49,7 +49,7 @@ In the cloud statistics we use:
 
 Statistics results are returned in **kWh**, as strings, e.g. `"0.04"`, i.e. 0.04 kWh = 40 Wh.
 
-An important consequence: the cloud rounds results to `0.01 kWh`, i.e. **10 Wh**. With a small load, e.g. 20-40 W, hourly data will jump in coarse steps. That is sufficient for daily, weekly and monthly reports. Exact measurement every few seconds would require a separate local measurement.
+An important consequence: the cloud rounds results to `0.01 kWh`, i.e. **10 Wh**. With a small load, e.g. 20-40 W, hourly data will jump in coarse steps. That is sufficient for the daily, monthly and yearly views. Exact measurement every few seconds would require a separate local measurement (the live LAN readout, §1).
 
 ---
 
@@ -199,7 +199,7 @@ The `a1.tuyaeu.com` endpoint is the European one. For other regions Tuya uses ot
 
 ## 6. API actions for energy statistics
 
-All of the following actions concern `dpId = 17` and `type = "sum"`. The shipped backend (`backend/energy_backend/cloud.py`) uses the grand total, the month-days and the year-months actions; the hourly action was confirmed during research but is **not** used by the backend or the widget (there is no hourly view).
+All of the following actions concern `dpId = 17` and `type = "sum"`. The shipped backend (`backend/energy_backend/cloud.py`) uses all of them: the grand total, month-days, day hours and year-months.
 
 ### Grand total
 
@@ -270,7 +270,7 @@ Notes:
 - The backend downloads a whole month at a time (first day of the month to the last day, or to today for the current month) and caches it; the widget's month view and its "today" summary are both served from that cache.
 - Days with no entry are absent from the cache and rendered by the widget as "no data", never as 0.00 kWh (§7).
 
-### Hours for a single day (researched, not used by this project)
+### Hours for a single day
 
 Action:
 
@@ -374,7 +374,7 @@ Example: price `1.30 PLN/kWh`, consumption `0.04 kWh`:
 - any browsed year: per-month kWh/cost and the year total;
 - the lifetime total is available from `GET /history/total`, but the widget does not display it.
 
-Not implemented (possible future ideas, see [PROJECT.md](PROJECT.md) "Known limitations and ideas"): an hourly breakdown (the action exists, §6, but nothing calls it), a monthly-cost forecast from the daily average, and month-to-month comparison. The forecast arithmetic would be:
+Implemented: the hourly breakdown (the widget's day view, fed by `GET /history/day`). Not implemented (possible future ideas, see [PROJECT.md](PROJECT.md) "Known limitations and ideas"): a monthly-cost forecast from the daily average, and month-to-month comparison. The forecast arithmetic would be:
 
 ```python
 average_daily_kwh = month_total_kwh / days_with_data
@@ -429,9 +429,9 @@ For manual diagnostics this also means: `scripts/dev.sh probe-cloud` performs it
 
 ## 10. Discovering devices on the account
 
-This repository ships **no** device-discovery script. Both values are entered once during installation (`scripts/install.sh` prompts for them on a fresh config template) and stored in `config.toml` (`[device] dev_id`, `[device] local_key`):
+Both values are entered once during installation and stored in `config.toml` (`[device] dev_id`, `[device] local_key`). For the IP address and `devId` there is an automatic shortcut: `scripts/dev.sh discover` (or the installer's scan offer, or “Find in network” in the widget settings) listens for the plugs' LAN broadcasts (TinyTuya scanner, UDP 6666/6667) and returns each plug's IP, `dev_id` and protocol version — but **not** the `local_key`, which is not part of the (encrypted) broadcast:
 
-- `devId` — shown in the LEDVANCE SMART+ / Tuya app device details; the upstream project's `print-local-keys.py` helper (not shipped here, §2) can also list the devices on an account with their ids and local keys.
+- `devId` — from the LAN scan above, or shown in the LEDVANCE SMART+ / Tuya app device details; the upstream project's `print-local-keys.py` helper (not shipped here, §2) can also list the devices on an account with their ids and local keys.
 - `local_key` — needed only for local LAN communication (§1); treat it as a secret and do not publish it. If it leaks, re-pairing the device in the app issues a new one.
 
 For the cloud statistics only the `devId` is needed; the `local_key` is used solely by the live poller (`local.py`).
