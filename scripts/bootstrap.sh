@@ -33,14 +33,10 @@ else
   git clone "$REPO_URL" "$INSTALL_DIR"
 fi
 
-# With `curl | bash` stdin is the script stream; the installer's questions must
-# reach the user's terminal, so we redirect stdin to /dev/tty
-# (only when it can actually be opened - terminal-less sessions are skipped).
-if [[ ! -t 0 ]]; then
-  if { exec 3</dev/tty; } 2>/dev/null; then
-    exec </dev/tty
-    exec 3<&-
-  fi
-fi
-
+# NOTE: do not redirect stdin to /dev/tty here. When this script is piped in
+# via `curl | bash`, bash is still reading the rest of the script from the
+# pipe; replacing stdin makes it discard the buffered remainder and block
+# waiting for terminal input instead of reaching the exec below. The
+# installer's prompts open /dev/tty themselves (see prompt_read in
+# install.sh), so stdin does not need to be the terminal.
 exec "$INSTALL_DIR/scripts/install.sh" "$@"
