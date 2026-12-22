@@ -20,10 +20,7 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from shiboken6 import getCppPointer, wrapInstance
 
-QML = (
-    Path(__file__).resolve().parents[1]
-    / "org.example.energymonitor" / "contents" / "ui" / "BarChart.qml"
-)
+QML = Path(__file__).resolve().parents[1] / "io.github.avaray.plasma6tuyaenergymonitor" / "contents" / "ui" / "BarChart.qml"
 GREEN = "#6ee06e"
 
 
@@ -147,7 +144,7 @@ def test_bars_fit_in_the_width_and_use_green(qapp):
     bars = chart.bars()
     last = bars[-1]
     assert last.property("x") + last.property("width") <= 120 + 1e-6
-    assert chart.item.property("gap") == 1            # 120 / 12 = 10 px per bar
+    assert chart.item.property("gap") == 1  # 120 / 12 = 10 px per bar
     assert all(b.property("color").name() == GREEN for b in bars)
 
 

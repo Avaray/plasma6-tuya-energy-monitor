@@ -55,6 +55,46 @@ ColumnLayout {
 
     readonly property real price: Plasmoid.configuration.pricePerKwh
     readonly property string currency: Plasmoid.configuration.currencySymbol
+    readonly property string language: Plasmoid.configuration.language
+
+    Component.onCompleted: History.LANGUAGE = full.language
+
+    Connections {
+        target: Plasmoid.configuration
+        function onLanguageChanged() { History.LANGUAGE = full.language }
+    }
+
+    // Opening the popup always lands at the bottom of the history list (the
+    // most recent entries). If the data is still loading, the pending scroll
+    // is retried when the rows arrive; it is cleared once the data is shown.
+    property bool scrollToEndPending: false
+
+    onVisibleChanged: {
+        if (visible) {
+            scrollToEndPending = true
+            Qt.callLater(full.scrollActiveListToEnd)
+        }
+    }
+    onDayRowsChanged: {
+        if (scrollToEndPending) {
+            Qt.callLater(full.scrollActiveListToEnd)
+        }
+    }
+    onYearRowsChanged: {
+        if (scrollToEndPending) {
+            Qt.callLater(full.scrollActiveListToEnd)
+        }
+    }
+
+    function scrollActiveListToEnd() {
+        const list = full.isYearView ? yearList : dayList
+        if (list.contentHeight > list.height) {
+            list.positionViewAtEnd()
+        }
+        if (full.activeStatus === "ok") {
+            full.scrollToEndPending = false
+        }
+    }
     readonly property var todayMonth: ({ year: today.year, month: today.month })
 
     readonly property bool isYearView: viewMode === "year"
@@ -66,14 +106,14 @@ ColumnLayout {
         if (!monthData || monthData.status !== "ok" || !Array.isArray(monthData.days)) {
             return []
         }
-        return History.buildRows(selectedYear, selectedMonth, monthData.days, price, today)
+        return History.buildRows(selectedYear, selectedMonth, monthData.days, price, today, full.language)
     }
 
     readonly property var yearRows: {
         if (!yearData || yearData.status !== "ok" || !Array.isArray(yearData.months)) {
             return []
         }
-        return History.buildYearRows(selectedYear, yearData.months, price, today)
+        return History.buildYearRows(selectedYear, yearData.months, price, today, full.language)
     }
 
     readonly property var activeSummary: History.summarize(isYearView ? yearRows : dayRows, price)
@@ -99,20 +139,20 @@ ColumnLayout {
 
     readonly property string statusText: {
         if (!online) {
-            return errorText.length > 0 ? errorText : i18n("Backend offline")
+            return errorText.length > 0 ? errorText : History.tr(full.language, "Backend offline")
         }
         if (!health) {
-            return i18n("Checking status…")
+            return History.tr(full.language, "Checking status…")
         }
         if (health.device_online === false) {
-            return i18n("Socket offline")
+            return History.tr(full.language, "Socket offline")
         }
-        return i18n("Socket online")
+        return History.tr(full.language, "Socket online")
     }
 
     function formatTimestamp(ts) {
         if (!History.isNumber(ts)) {
-            return i18n("none")
+            return History.tr(full.language, "none")
         }
         const d = new Date(ts * 1000)
         const now = new Date()
@@ -126,10 +166,9 @@ ColumnLayout {
         return History.pad2(d.getDate()) + "." + History.pad2(d.getMonth() + 1) + " " + hh + ":" + mm
     }
 
-    Layout.minimumWidth: Math.min(Plasmoid.configuration.popupWidth, Kirigami.Units.gridUnit * 22)
-    Layout.minimumHeight: Math.min(Plasmoid.configuration.popupHeight, Kirigami.Units.gridUnit * 24)
-    Layout.preferredWidth: Plasmoid.configuration.popupWidth
-    Layout.preferredHeight: Plasmoid.configuration.popupHeight
+    // No configured popup size: Plasma remembers the manually resized popup.
+    Layout.minimumWidth: Kirigami.Units.gridUnit * 22
+    Layout.minimumHeight: Kirigami.Units.gridUnit * 24
     spacing: Kirigami.Units.smallSpacing
 
     // ---- header: title, current power, refresh ------------------------------
@@ -141,7 +180,7 @@ ColumnLayout {
         Kirigami.Heading {
             Layout.fillWidth: true
             level: 3
-            text: i18n("Energy Monitor")
+            text: History.tr(full.language, "Energy Monitor")
         }
 
         QQC2.Label {
@@ -154,7 +193,7 @@ ColumnLayout {
             icon.name: "view-refresh"
             onClicked: full.refreshRequested()
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: i18n("Refresh data")
+            QQC2.ToolTip.text: History.tr(full.language, "Refresh data")
         }
     }
 
@@ -197,7 +236,7 @@ ColumnLayout {
                     visible: full.online && full.health !== null
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                     opacity: 0.75
-                    text: i18n("live: %1 · cloud: %2",
+                    text: History.tr(full.language, "live: %1 · cloud: %2",
                                full.formatTimestamp(full.health ? full.health.last_live_at : null),
                                full.formatTimestamp(full.health ? full.health.last_cloud_sync_at : null))
                 }
@@ -244,7 +283,7 @@ ColumnLayout {
             enabled: full.canPrevYear
             onClicked: full.shiftYearRequested(-1)
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: i18n("Previous year")
+            QQC2.ToolTip.text: History.tr(full.language, "Previous year")
         }
 
         QQC2.ToolButton {
@@ -258,7 +297,7 @@ ColumnLayout {
                 }
             }
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: full.isYearView ? i18n("Previous year") : i18n("Previous month")
+            QQC2.ToolTip.text: full.isYearView ? History.tr(full.language, "Previous year") : History.tr(full.language, "Previous month")
         }
 
         QQC2.ToolButton {
@@ -266,12 +305,12 @@ ColumnLayout {
             font.bold: true
             text: full.isYearView
                 ? String(full.selectedYear)
-                : History.monthTitle(full.selectedYear, full.selectedMonth)
+                : History.monthTitle(full.selectedYear, full.selectedMonth, full.language)
             onClicked: full.toggleViewModeRequested()
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: full.isYearView
-                ? i18n("Back to month view")
-                : i18n("Show all months in the year")
+                ? History.tr(full.language, "Back to month view")
+                : History.tr(full.language, "Show all months in the year")
         }
 
         QQC2.ToolButton {
@@ -285,7 +324,7 @@ ColumnLayout {
                 }
             }
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: full.isYearView ? i18n("Next year") : i18n("Next month")
+            QQC2.ToolTip.text: full.isYearView ? History.tr(full.language, "Next year") : History.tr(full.language, "Next month")
         }
 
         QQC2.ToolButton {
@@ -294,7 +333,7 @@ ColumnLayout {
             enabled: full.canNextYear
             onClicked: full.shiftYearRequested(1)
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: i18n("Next year")
+            QQC2.ToolTip.text: History.tr(full.language, "Next year")
         }
     }
 
@@ -312,14 +351,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 font.bold: true
                 text: full.activeSummary.totalKwh !== null
-                    ? i18n("Total: %1", History.formatKwh(full.activeSummary.totalKwh))
-                    : i18n("Total: no data")
+                    ? History.tr(full.language, "Total: %1", History.formatKwh(full.activeSummary.totalKwh, full.language))
+                    : History.tr(full.language, "Total: no data")
             }
 
             QQC2.Label {
                 font.bold: true
                 color: Kirigami.Theme.highlightColor
-                text: History.formatMoney(full.activeSummary.totalCost, full.currency)
+                text: History.formatMoney(full.activeSummary.totalCost, full.currency, full.language)
             }
         }
 
@@ -332,12 +371,12 @@ ColumnLayout {
                 opacity: 0.75
                 text: {
                     if (full.activeSummary.averageKwh === null) {
-                        return i18n("No readings in this period")
+                        return History.tr(full.language, "No readings in this period")
                     }
-                    const avgLabel = full.isYearView ? i18n("Avg/month") : i18n("Avg/day")
-                    let line = avgLabel + ": " + History.formatKwh(full.activeSummary.averageKwh)
+                    const avgLabel = full.isYearView ? History.tr(full.language, "Avg/month") : History.tr(full.language, "Avg/day")
+                    let line = avgLabel + ": " + History.formatKwh(full.activeSummary.averageKwh, full.language)
                     if (full.activeSummary.missing > 0) {
-                        line += " · " + i18n("missing: %1", full.activeSummary.missing)
+                        line += " · " + History.tr(full.language, "missing: %1", full.activeSummary.missing)
                     }
                     return line
                 }
@@ -346,7 +385,7 @@ ColumnLayout {
             QQC2.Label {
                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                 opacity: 0.75
-                text: i18n("%1 %2/kWh",
+                text: History.tr(full.language, "%1 %2/kWh",
                            Number(full.price).toLocaleString(Qt.locale(), "f", 2),
                            full.currency)
             }
@@ -369,10 +408,10 @@ ColumnLayout {
             width: parent.width - Kirigami.Units.largeSpacing * 2
             visible: !full.online
             icon.name: "network-disconnect"
-            text: i18n("No connection to backend")
+            text: History.tr(full.language, "No connection to backend")
             explanation: full.errorText
             helpfulAction: Kirigami.Action {
-                text: i18n("Try again")
+                text: History.tr(full.language, "Try again")
                 icon.name: "view-refresh"
                 onTriggered: full.refreshRequested()
             }
@@ -392,7 +431,7 @@ ColumnLayout {
             QQC2.Label {
                 Layout.alignment: Qt.AlignHCenter
                 opacity: 0.75
-                text: i18n("Fetching data from the cloud…")
+                text: History.tr(full.language, "Fetching data from the cloud…")
             }
         }
 
@@ -402,10 +441,10 @@ ColumnLayout {
             width: parent.width - Kirigami.Units.largeSpacing * 2
             visible: full.online && full.activeStatus === "error"
             icon.name: "dialog-error"
-            text: i18n("Failed to fetch data")
+            text: History.tr(full.language, "Failed to fetch data")
             explanation: full.activeError
             helpfulAction: Kirigami.Action {
-                text: i18n("Try again")
+                text: History.tr(full.language, "Try again")
                 icon.name: "view-refresh"
                 onTriggered: full.retryRequested()
             }
@@ -417,9 +456,9 @@ ColumnLayout {
             width: parent.width - Kirigami.Units.largeSpacing * 2
             visible: full.online && full.activeStatus === "ok" && full.activeSummary.count === 0 && !full.isYearView
             icon.name: "view-calendar-month"
-            text: i18n("No data for this month")
+            text: History.tr(full.language, "No data for this month")
             explanation: full.firstMonth
-                ? i18n("Data available from: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month))
+                ? History.tr(full.language, "Data available from: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month, full.language))
                 : ""
         }
 
@@ -494,14 +533,14 @@ ColumnLayout {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 5.8
                             horizontalAlignment: Text.AlignRight
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
-                            text: History.formatKwh(modelData.kwh)
+                            text: History.formatKwh(modelData.kwh, full.language)
                         }
 
                         QQC2.Label {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 3.8
                             horizontalAlignment: Text.AlignRight
                             font.bold: modelData.hasData
-                            text: History.formatMoney(modelData.cost, full.currency)
+                            text: History.formatMoney(modelData.cost, full.currency, full.language)
                         }
                     }
                 }
@@ -561,14 +600,14 @@ ColumnLayout {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 5.5
                             horizontalAlignment: Text.AlignRight
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
-                            text: modelData.isFuture ? "—" : History.formatKwh(modelData.kwh)
+                            text: modelData.isFuture ? "—" : History.formatKwh(modelData.kwh, full.language)
                         }
 
                         QQC2.Label {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 4.2
                             horizontalAlignment: Text.AlignRight
                             font.bold: modelData.hasData
-                            text: History.formatMoney(modelData.cost, full.currency)
+                            text: History.formatMoney(modelData.cost, full.currency, full.language)
                         }
                     }
                 }
@@ -590,13 +629,13 @@ ColumnLayout {
             text: {
                 if (full.rangeStatus === "ok") {
                     return full.firstMonth
-                        ? i18n("Data from: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month))
-                        : i18n("No saved data")
+                        ? History.tr(full.language, "Data from: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month, full.language))
+                        : History.tr(full.language, "No saved data")
                 }
                 if (full.rangeStatus === "error") {
-                    return i18n("Failed to determine the range")
+                    return History.tr(full.language, "Failed to determine the range")
                 }
-                return i18n("Determining range…")
+                return History.tr(full.language, "Determining range…")
             }
         }
 
@@ -604,7 +643,7 @@ ColumnLayout {
             visible: full.activeStatus === "ok" && full.activeData && History.isNumber(full.activeData.fetched_at)
             font.pointSize: Kirigami.Theme.smallFont.pointSize
             opacity: 0.65
-            text: i18n("fetched: %1",
+            text: History.tr(full.language, "fetched: %1",
                        full.formatTimestamp(full.activeData ? full.activeData.fetched_at : null))
         }
     }

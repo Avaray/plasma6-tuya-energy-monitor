@@ -56,29 +56,32 @@ PlasmoidItem {
     readonly property real latestPower: hasReading ? powerValues[powerValues.length - 1] : 0
     readonly property bool deviceOnline: health ? health.device_online === true : backendOnline
     readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    // Widget UI language ("en" default, "pl"); History.tr() calls read this
+    // property, so changing it in settings re-evaluates the bindings.
+    readonly property string language: Plasmoid.configuration.language
 
     Plasmoid.icon: "preferences-system-power"
     // Active status: the icon is visible in the tray, not hidden among hidden entries.
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
 
-    toolTipMainText: i18n("Energy Monitor")
+    toolTipMainText: History.tr(root.language, "Energy Monitor")
     toolTipSubText: {
         if (!backendOnline) {
-            return backendError.length > 0 ? backendError : i18n("Connecting to backend…")
+            return backendError.length > 0 ? backendError : History.tr(root.language, "Connecting to backend…")
         }
         let line1 = hasReading
-            ? i18n("Current power: %1 W", Math.round(latestPower))
-            : i18n("No readings from the socket")
+            ? History.tr(root.language, "Current power: %1 W", Math.round(latestPower))
+            : History.tr(root.language, "No readings from the socket")
         if (health && health.device_online === false) {
-            line1 += " " + i18n("(socket offline)")
+            line1 += " " + History.tr(root.language, "(socket offline)")
         }
         if (History.isNumber(todayKwh)) {
-            const kwhText = History.formatKwh(todayKwh)
+            const kwhText = History.formatKwh(todayKwh, root.language)
             const cost = History.dayCost(todayKwh, Plasmoid.configuration.pricePerKwh)
             const costText = cost !== null
-                ? " (" + History.formatMoney(cost, Plasmoid.configuration.currencySymbol) + ")"
+                ? " (" + History.formatMoney(cost, Plasmoid.configuration.currencySymbol, root.language) + ")"
                 : ""
-            return line1 + "\n" + i18n("Today: %1%2", kwhText, costText)
+            return line1 + "\n" + History.tr(root.language, "Today: %1%2", kwhText, costText)
         }
         return line1
     }
@@ -141,7 +144,7 @@ PlasmoidItem {
                 return
             }
             finished = true
-            onFailure(i18n("Timed out waiting for backend"))
+            onFailure(History.tr(root.language, "Timed out waiting for backend"))
         }
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE || finished) {
@@ -150,8 +153,8 @@ PlasmoidItem {
             finished = true
             if (xhr.status !== 200) {
                 let message = xhr.status === 0
-                    ? i18n("Backend does not respond")
-                    : i18n("Backend error (HTTP %1)", xhr.status)
+                    ? History.tr(root.language, "Backend does not respond")
+                    : History.tr(root.language, "Backend error (HTTP %1)", xhr.status)
                 if (xhr.status > 0 && xhr.responseText) {
                     try {
                         const err = JSON.parse(xhr.responseText)
@@ -169,7 +172,7 @@ PlasmoidItem {
             try {
                 data = JSON.parse(xhr.responseText)
             } catch (e) {
-                onFailure(i18n("Invalid backend response"))
+                onFailure(History.tr(root.language, "Invalid backend response"))
                 return
             }
             onSuccess(data)
@@ -270,7 +273,7 @@ PlasmoidItem {
                     monthRetry.restart()
                 } else {
                     root.monthData = null
-                    root.monthError = data.error || i18n("Unknown cloud error")
+                    root.monthError = data.error || History.tr(root.language, "Unknown cloud error")
                 }
             },
             function (message) {
@@ -306,7 +309,7 @@ PlasmoidItem {
                     yearRetry.restart()
                 } else {
                     root.yearData = null
-                    root.yearError = data.error || i18n("Unknown cloud error")
+                    root.yearError = data.error || History.tr(root.language, "Unknown cloud error")
                 }
             },
             function (message) {
@@ -465,6 +468,7 @@ PlasmoidItem {
     }
 
     Component.onCompleted: {
+        History.LANGUAGE = root.language
         refreshRange()
         refreshMonth(root.selectedYear, root.selectedMonth)
     }
@@ -494,5 +498,10 @@ PlasmoidItem {
             root.refreshAll()
         }
         function onBarCountChanged() { root.refreshLive() }
+        function onLanguageChanged() {
+            History.LANGUAGE = root.language
+            root.today = History.todayOf(new Date())
+            root.refreshAll()
+        }
     }
 }

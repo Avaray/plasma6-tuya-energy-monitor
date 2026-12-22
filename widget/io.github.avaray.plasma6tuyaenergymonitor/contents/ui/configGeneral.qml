@@ -19,16 +19,20 @@ KCMUtils.SimpleKCM {
     // setting editText does not update the ComboBox currentIndex, so we
     // synchronize manually in Component.onCompleted and on edit.
     property string cfg_currencySymbol: ""
-    property alias cfg_refreshSeconds: refreshSpin.value
-    property alias cfg_barCount: barCountSpin.value
-    property alias cfg_maxPowerW: maxPowerSpin.value
-    property alias cfg_popupWidth: popupWidthSpin.value
-    property alias cfg_popupHeight: popupHeightSpin.value
+    // Plain cfg_* properties for the spin boxes (not aliases): each spin binds
+    // its value to the property, writes back on user modification, and commits
+    // typed text on focus loss — so Apply always reads committed values.
+    property int cfg_refreshSeconds: 5
+    property int cfg_barCount: 12
+    property int cfg_maxPowerW: 0
     property real cfg_pricePerKwh
     // The password is deliberately NOT a field alias: it reaches cfg_* (and disk) only
     // when the user checks savePasswordInWidget. By default it goes exclusively
     // to the backend keyring via POST /password and the field is cleared.
     property string cfg_cloudPassword: ""
+    // Widget UI language ("en" default or "pl"), synced from the language
+    // ComboBox in Component.onCompleted / onCurrentIndexChanged.
+    property string cfg_language: "en"
 
     property string backendStatusText: ""
     property bool backendStatusOk: false
@@ -42,12 +46,11 @@ KCMUtils.SimpleKCM {
     property string cfg_cloudUsernameDefault: ""
     property string cfg_cloudPasswordDefault: ""
     property bool cfg_savePasswordInWidgetDefault: false
+    property string cfg_languageDefault: "en"
     property string cfg_currencySymbolDefault: "zł"
     property int cfg_refreshSecondsDefault: 5
     property int cfg_barCountDefault: 12
     property int cfg_maxPowerWDefault: 0
-    property int cfg_popupWidthDefault: 900
-    property int cfg_popupHeightDefault: 860
     property real cfg_pricePerKwhDefault: 1.30
 
     // The SpinBox works on integers, so the price is scaled by 10000
@@ -72,7 +75,7 @@ KCMUtils.SimpleKCM {
         xhr.ontimeout = function () {
             if (!finished) {
                 finished = true
-                onFail(i18n("Timed out waiting for backend"))
+                onFail(History.tr(page.cfg_language, "Timed out waiting for backend"))
             }
         }
         xhr.onreadystatechange = function () {
@@ -82,8 +85,8 @@ KCMUtils.SimpleKCM {
             finished = true
             if (xhr.status !== 200) {
                 let message = xhr.status === 0
-                    ? i18n("Backend does not respond")
-                    : i18n("Backend error (HTTP %1)", xhr.status)
+                    ? History.tr(page.cfg_language, "Backend does not respond")
+                    : History.tr(page.cfg_language, "Backend error (HTTP %1)", xhr.status)
                 if (xhr.status > 0 && xhr.responseText) {
                     try {
                         const err = JSON.parse(xhr.responseText)
@@ -102,7 +105,7 @@ KCMUtils.SimpleKCM {
                 try {
                     data = JSON.parse(xhr.responseText)
                 } catch (e) {
-                    onFail(i18n("Invalid backend response"))
+                    onFail(History.tr(page.cfg_language, "Invalid backend response"))
                     return
                 }
             }
@@ -132,7 +135,7 @@ KCMUtils.SimpleKCM {
 
     function doRestartBackend() {
         requestJson("POST", "/restart", {}, function () {
-            setBackendStatus(i18n("Backend is restarting… wait a few seconds and refresh the widget."), true)
+            setBackendStatus(History.tr(page.cfg_language, "Backend is restarting… wait a few seconds and refresh the widget."), true)
         }, function (message) {
             setBackendStatus(message, false)
         })
@@ -158,7 +161,7 @@ KCMUtils.SimpleKCM {
             if (restartCheck.checked) {
                 doRestartBackend()
             } else {
-                setBackendStatus(i18n("Saved to the backend. The address and login take effect after a backend restart."), true)
+                setBackendStatus(History.tr(page.cfg_language, "Saved to the backend. The address and login take effect after a backend restart."), true)
             }
         }
         const afterConfig = function () {
@@ -179,7 +182,7 @@ KCMUtils.SimpleKCM {
         } else if (password.length > 0) {
             afterConfig()
         } else {
-            setBackendStatus(i18n("Fill in the socket address, login or password."), false)
+            setBackendStatus(History.tr(page.cfg_language, "Fill in the socket address, login or password."), false)
         }
     }
 
@@ -194,6 +197,8 @@ KCMUtils.SimpleKCM {
             currencyField.currentIndex = -1
             currencyField.editText = page.cfg_currencySymbol
         }
+        languageCombo.currentIndex = page.cfg_language === "pl" ? 1 : 0
+        History.LANGUAGE = page.cfg_language
         fetchBackendConfig()
         page.settingsReady = true
     }
@@ -202,10 +207,23 @@ KCMUtils.SimpleKCM {
     // than the settings window makes the KCM container scroll horizontally to
     // the focused field (the window "slides in from the right" on every click).
     Kirigami.FormLayout {
+        QQC2.ComboBox {
+            id: languageCombo
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Language:")
+            model: ["English", "Polski"]
+            onCurrentIndexChanged: {
+                if (page.settingsReady) {
+                    page.cfg_language = currentIndex === 1 ? "pl" : "en"
+                    History.LANGUAGE = page.cfg_language
+                }
+            }
+        }
+
         QQC2.SpinBox {
             id: priceSpin
 
-            Kirigami.FormData.label: i18n("Price per 1 kWh:")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Price per 1 kWh:")
 
             from: 0
             to: 100 * page.priceFactor
@@ -228,12 +246,17 @@ KCMUtils.SimpleKCM {
                 }
             }
             onValueModified: page.cfg_pricePerKwh = value / page.priceFactor
+            onActiveFocusChanged: {
+                if (!activeFocus) {
+                    value = valueFromText(editText, locale)
+                }
+            }
         }
 
         QQC2.ComboBox {
             id: currencyField
 
-            Kirigami.FormData.label: i18n("Currency symbol:")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Currency symbol:")
             // List as in the user's currency screenshot; editable also allows
             // entering a custom symbol from outside the list.
             editable: true
@@ -252,7 +275,7 @@ KCMUtils.SimpleKCM {
         QQC2.TextField {
             id: backendUrlField
 
-            Kirigami.FormData.label: i18n("Backend address:")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Backend address:")
             placeholderText: "http://127.0.0.1:8787"
         }
 
@@ -263,21 +286,21 @@ KCMUtils.SimpleKCM {
         QQC2.TextField {
             id: deviceIpField
 
-            Kirigami.FormData.label: i18n("Socket address (IP):")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Socket address (IP):")
             placeholderText: "e.g. 192.168.0.50"
         }
 
         QQC2.TextField {
             id: cloudUsernameField
 
-            Kirigami.FormData.label: i18n("Login (e-mail):")
-            placeholderText: i18n("e.g. me@example.com")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Login (e-mail):")
+            placeholderText: History.tr(page.cfg_language, "e.g. me@example.com")
         }
 
         QQC2.TextField {
             id: passwordField
 
-            Kirigami.FormData.label: i18n("Password:")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Password:")
             echoMode: TextInput.Password
             onTextChanged: {
                 if (page.settingsReady && savePasswordCheck.checked) {
@@ -289,7 +312,7 @@ KCMUtils.SimpleKCM {
         QQC2.CheckBox {
             id: savePasswordCheck
 
-            text: i18n("Also save the password in the widget (not recommended)")
+            text: History.tr(page.cfg_language, "Also save the password in the widget (not recommended)")
             onCheckedChanged: {
                 if (!page.settingsReady) {
                     return
@@ -303,30 +326,45 @@ KCMUtils.SimpleKCM {
             }
         }
 
-        Kirigami.InlineMessage {
+        // Plain rectangle+label instead of Kirigami.InlineMessage: inside
+        // FormLayout the InlineMessage stretched vertically (its animated
+        // implicit-height management fights the layout-assigned height).
+        Rectangle {
             visible: savePasswordCheck.checked || passwordField.text.length > 0
-            type: Kirigami.MessageType.Warning
-            text: i18n("Warning: the checked password will be saved in the widget configuration as plain text. Any local process and any backup of the user profile will be able to read it. Without the check, the password goes only to the backend KWallet and the field will be cleared.")
+            radius: Kirigami.Units.smallSpacing
+            color: Qt.rgba(0.91, 0.64, 0.24, 0.16)
+            border.color: Qt.rgba(0.91, 0.64, 0.24, 0.6)
+            border.width: 1
+            implicitHeight: passwordWarningLabel.implicitHeight + Kirigami.Units.smallSpacing * 2
+
+            QQC2.Label {
+                id: passwordWarningLabel
+
+                anchors.fill: parent
+                anchors.margins: Kirigami.Units.smallSpacing
+                wrapMode: Text.WordWrap
+                text: History.tr(page.cfg_language, "Warning: the checked password will be saved in the widget configuration as plain text. Any local process and any backup of the user profile will be able to read it. Without the check, the password goes only to the backend KWallet and the field will be cleared.")
+            }
         }
 
         QQC2.CheckBox {
             id: restartCheck
 
             checked: true
-            text: i18n("Restart backend after saving")
+            text: History.tr(page.cfg_language, "Restart backend after saving")
         }
 
         RowLayout {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Button {
-                text: i18n("Save to backend")
+                text: History.tr(page.cfg_language, "Save to backend")
                 icon.name: "document-save"
                 onClicked: page.saveToBackend()
             }
 
             QQC2.Button {
-                text: i18n("Restart backend")
+                text: History.tr(page.cfg_language, "Restart backend")
                 icon.name: "view-refresh"
                 onClicked: page.doRestartBackend()
             }
@@ -343,55 +381,68 @@ KCMUtils.SimpleKCM {
         QQC2.Label {
             wrapMode: Text.WordWrap
             opacity: 0.75
-            text: i18n("Changing the address, login or password in the fields above sends nothing — click “Save to backend”.")
+            text: History.tr(page.cfg_language, "Changing the address, login or password in the fields above sends nothing — click “Save to backend”.")
         }
 
         QQC2.SpinBox {
             id: refreshSpin
 
-            Kirigami.FormData.label: i18n("Reading refresh (s):")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Reading refresh (s):")
             from: 1
             to: 60
             editable: true
+            value: page.cfg_refreshSeconds
+            onValueModified: {
+                if (page.settingsReady) {
+                    page.cfg_refreshSeconds = value
+                }
+            }
+            onActiveFocusChanged: {
+                if (!activeFocus) {
+                    value = valueFromText(editText, locale)
+                }
+            }
         }
 
         QQC2.SpinBox {
             id: barCountSpin
 
-            Kirigami.FormData.label: i18n("Number of bars in the icon:")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Number of bars in the icon:")
             from: 4
             to: 48
             editable: true
+            value: page.cfg_barCount
+            onValueModified: {
+                if (page.settingsReady) {
+                    page.cfg_barCount = value
+                }
+            }
+            onActiveFocusChanged: {
+                if (!activeFocus) {
+                    value = valueFromText(editText, locale)
+                }
+            }
         }
 
         QQC2.SpinBox {
             id: maxPowerSpin
 
-            Kirigami.FormData.label: i18n("Chart 100% scale (W, 0 = auto):")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Chart 100% scale (W, 0 = auto):")
             from: 0
             to: 20000
             stepSize: 50
             editable: true
-        }
-
-        QQC2.SpinBox {
-            id: popupWidthSpin
-
-            Kirigami.FormData.label: i18n("History window width (px):")
-            from: 360
-            to: 2400
-            stepSize: 50
-            editable: true
-        }
-
-        QQC2.SpinBox {
-            id: popupHeightSpin
-
-            Kirigami.FormData.label: i18n("History window height (px):")
-            from: 360
-            to: 1600
-            stepSize: 50
-            editable: true
+            value: page.cfg_maxPowerW
+            onValueModified: {
+                if (page.settingsReady) {
+                    page.cfg_maxPowerW = value
+                }
+            }
+            onActiveFocusChanged: {
+                if (!activeFocus) {
+                    value = valueFromText(editText, locale)
+                }
+            }
         }
     }
 }
