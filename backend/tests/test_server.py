@@ -31,6 +31,9 @@ class UnavailableHistory:
     def total(self):
         return {"status": "error", "fetched_at": None, "total_kwh": None, "error": self.message}
 
+    def day(self, day):
+        return {"date": day.isoformat(), "status": "error", "fetched_at": None, "hours": [], "total_kwh": None, "error": self.message}
+
     def data_range(self):
         return {"status": "error", "fetched_at": None, "first_month": None, "error": self.message}
 
@@ -52,6 +55,16 @@ class StubHistory:
     def total(self):
         self.calls.append(("total",))
         return {"status": "ok", "fetched_at": 1.0, "total_kwh": 10.0}
+
+    def day(self, day):
+        self.calls.append(("day", day.isoformat()))
+        return {
+            "date": day.isoformat(),
+            "status": "ok",
+            "fetched_at": 1.0,
+            "hours": [{"hour": h, "kwh": 0.02 if h == 14 else None} for h in range(24)],
+            "total_kwh": 0.02,
+        }
 
     def data_range(self):
         self.calls.append(("range",))
@@ -100,8 +113,9 @@ def test_history_is_delegated_with_parsed_params():
     call(api, "/history/month", year=2026, month=12)
     call(api, "/history/year", year=2026)
     call(api, "/history/total")
+    assert call(api, "/history/day", date="2026-12-19")["hours"][14] == {"hour": 14, "kwh": 0.02}
     assert call(api, "/history/range")["first_month"] == {"year": 2025, "month": 11}
-    assert history.calls == [("month", 2026, 12), ("year", 2026), ("total",), ("range",)]
+    assert history.calls == [("month", 2026, 12), ("year", 2026), ("total",), ("day", "2026-12-19"), ("range",)]
 
 
 @pytest.mark.parametrize(
@@ -112,6 +126,11 @@ def test_history_is_delegated_with_parsed_params():
         ("/live", {"n": "abc"}, 400),
         ("/history/month", {"year": 2026}, 400),
         ("/history/month", {"year": 2026, "month": 13}, 400),
+        ("/history/day", {}, 400),
+        ("/history/day", {"date": "2026/12/19"}, 400),
+        ("/history/day", {"date": "20261219"}, 400),
+        ("/history/day", {"date": "2026-02-30"}, 400),
+        ("/history/day", {"date": "1999-12-19"}, 400),
         ("/history/year", {"year": 1999}, 400),
     ],
 )
@@ -126,6 +145,7 @@ def test_unavailable_history_matches_contract():
     assert call(api, "/history/month", year=2026, month=1)["error"] == "no cloud"
     assert call(api, "/history/year", year=2026)["status"] == "error"
     assert call(api, "/history/total")["status"] == "error"
+    assert call(api, "/history/day", date="2026-01-15")["status"] == "error"
     assert call(api, "/history/range")["status"] == "error"
 
 
@@ -338,6 +358,54 @@ def test_post_unknown_path_and_get_on_post_path():
     with pytest.raises(ApiError) as exc:
         api.handle("/password", {})
     assert exc.value.status == 404
+
+
+# ---- POST: /discover (plug auto-discovery) -------------------------------------
+
+
+def make_api_with_discover(discover):
+    return Api(LiveBuffer(5), 5.0, StubHistory(), health, discover=discover)
+
+
+def test_post_discover_returns_public_fields_only():
+    seen = []
+
+    def fake_discover(timeout):
+        seen.append(timeout)
+        return [
+            {"ip": "192.168.0.50", "dev_id": "abc123", "version": "3.3", "name": "Plug", "local_key": "SECRET"},
+            {"ip": "192.168.0.51", "dev_id": "def456", "version": None, "name": "", "local_key": None},
+        ]
+
+    api = make_api_with_discover(fake_discover)
+    payload = api.handle("/discover", {}, method="POST", body={"timeout_seconds": 5})
+    validate("/discover", payload)
+    assert seen == [5.0]
+    assert payload["devices"][0] == {"ip": "192.168.0.50", "dev_id": "abc123", "version": "3.3", "name": "Plug"}
+    assert "SECRET" not in json.dumps(payload)  # the local key never leaves the backend
+
+
+def test_post_discover_defaults_and_no_body():
+    seen = []
+    api = make_api_with_discover(lambda timeout: seen.append(timeout) or [])
+    assert api.handle("/discover", {}, method="POST") == {"devices": []}
+    assert api.handle("/discover", {}, method="POST", body={}) == {"devices": []}
+    assert seen == [8.0, 8.0]
+
+
+@pytest.mark.parametrize("body", [{"timeout_seconds": 0}, {"timeout_seconds": 31}, {"timeout_seconds": "x"}, {"timeout_seconds": True}, {"bogus": 1}, ["not-an-object"]])
+def test_post_discover_rejects_invalid_bodies(body):
+    api = make_api_with_discover(lambda timeout: [])
+    with pytest.raises(ApiError) as exc:
+        api.handle("/discover", {}, method="POST", body=body)
+    assert exc.value.status == 400
+
+
+def test_post_discover_unavailable_is_503():
+    api = make_api_with_discover(None)
+    with pytest.raises(ApiError) as exc:
+        api.handle("/discover", {}, method="POST", body={})
+    assert exc.value.status == 503
 
 
 def test_http_post_roundtrip_and_foreign_host_rejected():

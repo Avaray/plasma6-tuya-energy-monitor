@@ -2,7 +2,8 @@
 .env
 config.toml
 
-# Logs and cache
+# Logs and cache (snapshot.json is written by a manual verbose tinytuya scan)
+snapshot.json
 *.log
 *.sqlite3
 *.db

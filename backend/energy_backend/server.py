@@ -21,9 +21,11 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import re
 import socket
 import sys
 from collections.abc import Callable, Mapping
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Protocol
 from urllib.parse import parse_qs, urlparse
@@ -63,10 +65,32 @@ def int_param(query: Query, name: str, *, default: Any = _REQUIRED, lo: int, hi:
     return value
 
 
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def date_param(query: Query, name: str) -> date:
+    """Required `YYYY-MM-DD` query parameter (strictly formatted)."""
+    values = query.get(name)
+    if not values:
+        raise ApiError(400, f"Missing parameter {name}")
+    text = values[0]
+    if not _DATE_RE.match(text):
+        raise ApiError(400, f"Parameter {name} must be a date YYYY-MM-DD")
+    try:
+        value = date.fromisoformat(text)
+    except ValueError:
+        raise ApiError(400, f"Parameter {name} must be a date YYYY-MM-DD") from None
+    if not 2000 <= value.year <= 2100:
+        raise ApiError(400, f"Parameter {name} out of range 2000-2100")
+    return value
+
+
 class HistoryProvider(Protocol):
     """Source of historical data; each method returns a ready response (docs/PROJECT.md, HTTP API section)."""
 
     def month(self, year: int, month: int) -> dict[str, Any]: ...
+
+    def day(self, day: date) -> dict[str, Any]: ...
 
     def year(self, year: int) -> dict[str, Any]: ...
 
@@ -89,6 +113,7 @@ class Api:
         config_update: Callable[[dict[str, str]], Mapping[str, Any]] | None = None,
         password_set: Callable[[str | None, str], None] | None = None,
         restart: Callable[[], None] | None = None,
+        discover: Callable[[float], list[Mapping[str, Any]]] | None = None,
     ):
         self.buffer = buffer
         self.interval_seconds = interval_seconds
@@ -98,6 +123,7 @@ class Api:
         self.config_update = config_update
         self.password_set = password_set
         self.restart = restart
+        self.discover = discover
 
     def handle(self, path: str, query: Query, *, method: str = "GET", body: Any = None) -> dict[str, Any]:
         if method == "POST":
@@ -119,6 +145,8 @@ class Api:
             year = int_param(query, "year", lo=2000, hi=2100)
             month = int_param(query, "month", lo=1, hi=12)
             return self.history.month(year, month)
+        if path == "/history/day":
+            return self.history.day(date_param(query, "date"))
         if path == "/history/year":
             return self.history.year(int_param(query, "year", lo=2000, hi=2100))
         if path == "/history/total":
@@ -139,6 +167,8 @@ class Api:
                 raise ApiError(503, "Endpoint /restart is not available in this backend")
             self.restart()
             return {"status": "restarting"}
+        if path == "/discover":
+            return self._post_discover(body)
         raise ApiError(404, f"Unknown endpoint: {path}")
 
     @staticmethod
@@ -189,6 +219,36 @@ class Api:
             if key in applied:
                 result[key] = applied[key]
         return result
+
+    # Default scan window used when the widget does not ask for one (seconds).
+    DISCOVER_DEFAULT_TIMEOUT = 8.0
+
+    def _post_discover(self, body: Any) -> dict[str, Any]:
+        """LAN scan for Tuya plugs. Only public fields are returned: the local
+        key (when the scanner happens to know it) never leaves the backend."""
+        if self.discover is None:
+            raise ApiError(503, "Endpoint /discover is not available in this backend")
+        if body is None:
+            body = {}
+        data = self._body_object(body, {"timeout_seconds"})
+        timeout = data.get("timeout_seconds", self.DISCOVER_DEFAULT_TIMEOUT)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= 30:
+            raise ApiError(400, "Parameter timeout_seconds must be a number in the range 1-30")
+        try:
+            found = self.discover(float(timeout))
+        except Exception as exc:
+            raise ApiError(503, f"Network scan failed: {exc}") from exc
+        devices = []
+        for item in found or []:
+            devices.append(
+                {
+                    "ip": str(item.get("ip") or ""),
+                    "dev_id": str(item.get("dev_id") or ""),
+                    "version": (str(item["version"]) if item.get("version") is not None else None),
+                    "name": str(item.get("name") or ""),
+                }
+            )
+        return {"devices": devices}
 
     def _post_password(self, body: Any) -> dict[str, Any]:
         if self.password_set is None:

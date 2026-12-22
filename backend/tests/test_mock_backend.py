@@ -160,6 +160,9 @@ def test_loading_then_ok():
         ("/history/month", {"year": 2026, "month": 13}, 400),
         ("/history/month", {"year": "x", "month": 1}, 400),
         ("/history/year", {}, 400),
+        ("/history/day", {}, 400),
+        ("/history/day", {"date": "19.12.2026"}, 400),
+        ("/history/day", {"date": "2026-02-30"}, 400),
     ],
 )
 def test_errors(path, query, status):
@@ -188,6 +191,25 @@ def test_http_roundtrip():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_history_day_hours_sum_to_the_daily_total():
+    state = make_state()
+    month_days = {d["date"]: d["kwh"] for d in handle(state, "/history/month", year=2026, month=12)["days"]}
+    day_iso = next(d for d, kwh in month_days.items() if kwh > 0)  # first day with a positive total
+    payload = handle(state, "/history/day", date=day_iso)
+    assert payload["status"] == "ok" and payload["date"] == day_iso
+    assert len(payload["hours"]) == 24
+    assert payload["total_kwh"] == month_days[day_iso]  # hours add up to the same day total
+    present = [h["kwh"] for h in payload["hours"] if h["kwh"] is not None]
+    assert payload["total_kwh"] == round(sum(present), 2)
+    assert present and max(present) > min(present)  # a varied day, not a flat line
+
+
+def test_history_day_before_the_device_existed_has_no_data():
+    payload = handle(make_state(), "/history/day", date="2026-01-10")
+    assert payload["status"] == "ok" and payload["total_kwh"] is None
+    assert all(h["kwh"] is None for h in payload["hours"])
 
 
 def test_range_is_the_month_the_device_was_added():

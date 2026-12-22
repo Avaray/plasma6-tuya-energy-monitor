@@ -145,13 +145,53 @@ def check_range(payload: Any) -> None:
         assert 2000 <= first["year"] <= 2100 and 1 <= first["month"] <= 12, f"bad month: {first}"
 
 
+def check_day(payload: Any) -> None:
+    keys = {"date", "status", "fetched_at", "hours", "total_kwh"}
+    status = _status(payload, keys, "/history/day")
+    assert isinstance(payload["date"], str)
+    try:
+        day = date.fromisoformat(payload["date"])
+    except ValueError:
+        raise AssertionError(f"bad date format: {payload['date']!r}") from None
+    assert payload["date"] == day.isoformat(), f"bad date format: {payload['date']!r}"
+    if status == "error":
+        return
+    if status == "loading":
+        assert payload["fetched_at"] is None and payload["hours"] == [] and payload["total_kwh"] is None, "/history/day: status loading requires fetched_at=null, hours=[], total_kwh=null"
+        return
+    assert _is_number(payload["fetched_at"]), "/history/day: fetched_at must be a number"
+    hours = payload["hours"]
+    assert isinstance(hours, list) and len(hours) == 24, "/history/day: always 24 hours"
+    present = []
+    for expected, item in enumerate(hours):
+        _keys(item, {"hour", "kwh"}, "/history/day hour")
+        assert item["hour"] == expected, f"/history/day: hours must be in order 0-23, got {item['hour']!r} at position {expected}"
+        if item["kwh"] is not None:
+            _kwh(item["kwh"], f"hour {expected}")
+            present.append(item["kwh"])
+    _total_matches(present, payload["total_kwh"], "/history/day")
+
+
+def check_discover(payload: Any) -> None:
+    _keys(payload, {"devices"}, "/discover")
+    assert isinstance(payload["devices"], list), "/discover: devices must be a list"
+    for item in payload["devices"]:
+        _keys(item, {"ip", "dev_id", "version", "name"}, "/discover device")
+        assert isinstance(item["ip"], str) and item["ip"], "/discover: ip must be a non-empty string"
+        assert isinstance(item["dev_id"], str) and item["dev_id"], "/discover: dev_id must be a non-empty string"
+        assert item["version"] is None or isinstance(item["version"], str)
+        assert isinstance(item["name"], str)
+
+
 VALIDATORS = {
     "/health": check_health,
     "/live": check_live,
     "/history/month": check_month,
+    "/history/day": check_day,
     "/history/year": check_year,
     "/history/total": check_total,
     "/history/range": check_range,
+    "/discover": check_discover,
 }
 
 

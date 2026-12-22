@@ -22,6 +22,7 @@ Usage: scripts/dev.sh <command> [arguments]
   fmt [...]       format the Python code (ruff format; arguments go to ruff)
   mock [...]      run the backend mock (tools/mock_backend.py)
   check-config    check ~/.config/energy-monitor/config.toml
+  discover [...]  scan the LAN for Tuya plugs (options: --timeout, --json, --interactive)
   probe-local [...]  show raw socket responses (determining DP 18/19/20 scales)
   probe-cloud     fetch a sample of Tuya cloud data and show the raw responses
   widget-install  install or update the Plasma widget (kpackagetool6)
@@ -110,6 +111,10 @@ case "$cmd" in
   check-config)
     cd "$BACKEND"
     py -m energy_backend.config check "$@"
+    ;;
+  discover)
+    cd "$BACKEND"
+    py -m energy_backend.discovery "$@"
     ;;
   probe-local)
     cd "$BACKEND"

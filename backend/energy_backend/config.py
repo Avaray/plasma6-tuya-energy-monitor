@@ -285,6 +285,7 @@ def update_config_file(
     country_code: int | None = None,
     local_key: str | None = None,
     dev_id: str | None = None,
+    protocol_version: str | None = None,
 ) -> dict[str, Any]:
     """Updates selected keys in the TOML file, preserving comments and file permissions.
 
@@ -310,6 +311,14 @@ def update_config_file(
         plan.append(("device", "local_key", json.dumps(local_key, ensure_ascii=False), "local_key", local_key))
     if dev_id is not None:
         plan.append(("device", "dev_id", json.dumps(dev_id, ensure_ascii=False), "dev_id", dev_id))
+    if protocol_version is not None:
+        try:
+            version_number = float(protocol_version)
+        except (TypeError, ValueError):
+            version_number = 0.0
+        if version_number <= 0:
+            raise ConfigError('[device] protocol_version must be a positive number (e.g. "3.3")')
+        plan.append(("device", "protocol_version", json.dumps(str(protocol_version), ensure_ascii=False), "protocol_version", str(protocol_version)))
     lines = resolved.read_text(encoding="utf-8").splitlines(keepends=True)
     applied: dict[str, Any] = {}
     for section, key, rendered, out_key, value in plan:

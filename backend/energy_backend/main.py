@@ -32,6 +32,7 @@ from .config import (
     store_password,
     update_config_file,
 )
+from .discovery import discover_plugs
 from .history import HistoryService
 from .livebuffer import LiveBuffer
 from .local import LocalPoller, poller_from_config
@@ -157,6 +158,7 @@ def build_app(
         ),
         password_set=set_password,
         restart=restart_hook or _default_restart_hook,
+        discover=discover_plugs,
     )
     server = make_server(
         api.handle,

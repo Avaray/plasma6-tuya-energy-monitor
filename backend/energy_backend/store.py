@@ -28,11 +28,11 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from enum import Enum
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS days (
@@ -58,6 +58,16 @@ CREATE TABLE IF NOT EXISTS year_sync (
 CREATE TABLE IF NOT EXISTS total (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     kwh REAL NOT NULL,
+    fetched_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hours (          -- per-hour sums for the day view
+    date TEXT NOT NULL,                     -- YYYY-MM-DD
+    hour INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    kwh  REAL NOT NULL,
+    PRIMARY KEY (date, hour)
+);
+CREATE TABLE IF NOT EXISTS day_sync (
+    date TEXT PRIMARY KEY,                  -- YYYY-MM-DD
     fetched_at REAL NOT NULL
 );
 """
@@ -127,6 +137,20 @@ def _month_range(year: int, month: int) -> tuple[str, str]:
 def _month_bounds(year: int, month: int, tz: tzinfo | None) -> tuple[float, float]:
     start = datetime(year, month, 1, tzinfo=tz)
     end = datetime(year + (month == 12), month % 12 + 1, 1, tzinfo=tz)
+    return start.timestamp(), end.timestamp()
+
+
+def _check_day(day: object) -> date:
+    if isinstance(day, datetime) or not isinstance(day, date):
+        raise StoreError(f"Key must be a date (date), got {day!r}")
+    _check_year(day.year)
+    return day
+
+
+def _day_bounds(day: date, tz: tzinfo | None) -> tuple[float, float]:
+    start = datetime(day.year, day.month, day.day, tzinfo=tz)
+    nxt = day + timedelta(days=1)
+    end = datetime(nxt.year, nxt.month, nxt.day, tzinfo=tz)
     return start.timestamp(), end.timestamp()
 
 
@@ -312,3 +336,53 @@ class Store:
             return Freshness.MISSING
         age = self._now() - saved[1]
         return Freshness.FRESH if age < self.policy.current_ttl_seconds else Freshness.STALE
+
+    # ---- hours of the day ---------------------------------------------------
+
+    def save_day_hours(
+        self,
+        day: date,
+        hours: Mapping[int, float],
+        *,
+        fetched_at: float | None = None,
+    ) -> None:
+        """Replaces all hours of the given day with the ones provided and stores the fetch time.
+
+        Pass only hours that have data: a missing hour is "no data", an entry of
+        0.0 is a measured zero (the same rule as for days).
+        """
+        _check_day(day)
+        rows = []
+        for hour, kwh in hours.items():
+            if isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23:
+                raise StoreError(f"Hour must be an integer in 0-23, got {hour!r}")
+            rows.append((day.isoformat(), hour, _kwh(kwh)))
+        stamp = self._stamp(fetched_at)
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM hours WHERE date = ?", (day.isoformat(),))
+            self._db.executemany("INSERT INTO hours (date, hour, kwh) VALUES (?, ?, ?)", rows)
+            self._db.execute(
+                "INSERT INTO day_sync (date, fetched_at) VALUES (?, ?) ON CONFLICT(date) DO UPDATE SET fetched_at = excluded.fetched_at",
+                (day.isoformat(), stamp),
+            )
+
+    def day_hours(self, day: date) -> dict[int, float]:
+        """Hours with data for the day, ascending. A missing hour is absent here (not zero)."""
+        _check_day(day)
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT hour, kwh FROM hours WHERE date = ? ORDER BY hour",
+                (day.isoformat(),),
+            ).fetchall()
+        return dict(rows)
+
+    def day_hours_fetched_at(self, day: date) -> float | None:
+        _check_day(day)
+        with self._lock:
+            row = self._db.execute("SELECT fetched_at FROM day_sync WHERE date = ?", (day.isoformat(),)).fetchone()
+        return row[0] if row else None
+
+    def day_state(self, day: date) -> Freshness:
+        _check_day(day)
+        start, end = _day_bounds(day, self.tz)
+        return freshness(self.day_hours_fetched_at(day), start, end, self._now(), self.policy)

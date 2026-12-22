@@ -219,6 +219,73 @@ def test_freshness_function_directly():
     assert freshness(None, start, end, ts(2026, 11, 5), p) is Freshness.FRESH
 
 
+# ---- day hours -------------------------------------------------------------------
+
+
+def test_day_hours_roundtrip_and_replace(store, clock):
+    day = date(2026, 12, 19)
+    assert store.day_hours(day) == {}
+    assert store.day_hours_fetched_at(day) is None
+    assert store.day_state(day) is Freshness.MISSING
+    store.save_day_hours(day, {14: 0.02, 0: 0.0})
+    assert store.day_hours(day) == {0: 0.0, 14: 0.02}
+    assert store.day_hours_fetched_at(day) == clock.t
+    store.save_day_hours(day, {9: 0.05})  # replaces, does not merge
+    assert store.day_hours(day) == {9: 0.05}
+
+
+@pytest.mark.parametrize(
+    "hours",
+    [{24: 0.02}, {-1: 0.02}, {True: 0.02}, {14: -1.0}, {14: float("nan")}, {"14": 0.02}],
+)
+def test_day_hours_reject_bad_values(store, hours):
+    with pytest.raises(StoreError):
+        store.save_day_hours(date(2026, 12, 19), hours)
+
+
+def test_current_day_is_fresh_then_stale(store, clock):
+    store.save_day_hours(date(2026, 12, 20), {8: 0.02}, fetched_at=clock.t - 30 * 60)
+    assert store.day_state(date(2026, 12, 20)) is Freshness.FRESH
+    clock.t += 20 * 60  # 50 min old
+    assert store.day_state(date(2026, 12, 20)) is Freshness.STALE
+
+
+def test_future_day_needs_no_fetch(store):
+    assert store.day_state(date(2026, 12, 21)) is Freshness.FRESH
+
+
+def test_finished_day_final_only_after_late_fetch(store, clock):
+    day = date(2026, 12, 18)  # ended 2026-12-19 00:00 local; margin is 24 h
+    assert store.day_state(day) is Freshness.MISSING
+    store.save_day_hours(day, {8: 0.02}, fetched_at=ts(2026, 12, 19, 12, 0))
+    clock.t = ts(2026, 12, 21, 12, 0)  # past the margin, fetched before it ended
+    assert store.day_state(day) is Freshness.STALE
+    store.save_day_hours(day, {8: 0.02}, fetched_at=clock.t)
+    assert store.day_state(day) is Freshness.FRESH
+
+
+def test_old_schema_database_gains_hours_tables(tmp_path, clock):
+    path = tmp_path / "old.sqlite3"
+    raw = sqlite3.connect(path)
+    raw.executescript(
+        """
+        CREATE TABLE days (date TEXT PRIMARY KEY, kwh REAL NOT NULL);
+        CREATE TABLE month_sync (year INTEGER, month INTEGER, fetched_at REAL, PRIMARY KEY (year, month));
+        CREATE TABLE months (year INTEGER, month INTEGER, kwh REAL, PRIMARY KEY (year, month));
+        CREATE TABLE year_sync (year INTEGER PRIMARY KEY, fetched_at REAL);
+        CREATE TABLE total (id INTEGER PRIMARY KEY, kwh REAL, fetched_at REAL);
+        INSERT INTO days VALUES ('2026-12-19', 1.25);
+        PRAGMA user_version = 1;
+        """
+    )
+    raw.commit()
+    raw.close()
+    with Store(path, tz=TZ, clock=clock) as s:
+        assert s.month_days(2026, 12) == [(date(2026, 12, 19), 1.25)]  # old data intact
+        s.save_day_hours(date(2026, 12, 19), {8: 0.02})
+        assert s.day_hours(date(2026, 12, 19)) == {8: 0.02}
+
+
 # ---- database file ---------------------------------------------------------------
 
 

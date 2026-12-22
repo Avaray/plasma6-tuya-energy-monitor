@@ -28,7 +28,7 @@ from .store import Freshness, Store
 
 log = logging.getLogger(__name__)
 
-Key = tuple  # ("month", year, month) | ("year", year) | ("total",)
+Key = tuple  # ("month", year, month) | ("day", "YYYY-MM-DD") | ("year", year) | ("total",)
 
 
 class FetchError(Exception):
@@ -43,6 +43,8 @@ class Fetcher(Protocol):
     """Source of historical data (Tuya cloud)."""
 
     def fetch_month_days(self, year: int, month: int) -> Mapping[date, float]: ...
+
+    def fetch_day_hours(self, day: date) -> Mapping[int, float]: ...
 
     def fetch_year_months(self, year: int) -> Mapping[int, float]: ...
 
@@ -92,6 +94,18 @@ class HistoryService:
             ok=lambda: self._month_ok(year, month),
             loading=lambda: {**base, "status": "loading", "fetched_at": None, "days": [], "total_kwh": None},
             error=lambda msg: {**base, "status": "error", "fetched_at": None, "days": [], "total_kwh": None, "error": msg},
+        )
+
+    def day(self, day: date) -> dict[str, Any]:
+        """One day broken down by hours (24 entries, kWh or null = no data)."""
+        iso = day.isoformat()
+        base = {"date": iso}
+        return self._resolve(
+            ("day", iso),
+            self.store.day_state(day),
+            ok=lambda: self._day_ok(day),
+            loading=lambda: {**base, "status": "loading", "fetched_at": None, "hours": [], "total_kwh": None},
+            error=lambda msg: {**base, "status": "error", "fetched_at": None, "hours": [], "total_kwh": None, "error": msg},
         )
 
     def year(self, year: int) -> dict[str, Any]:
@@ -211,6 +225,20 @@ class HistoryService:
             "total_kwh": round(sum(k for _, k in days), 2) if days else None,
         }
 
+    def _day_ok(self, day: date) -> dict[str, Any]:
+        saved = self.store.day_hours(day)
+        hours = [{"hour": h, "kwh": round(saved[h], 2) if h in saved else None} for h in range(24)]
+        return {
+            "date": day.isoformat(),
+            "status": "ok",
+            "fetched_at": self._stamp(self.store.day_hours_fetched_at(day)),
+            "hours": hours,
+            # The day total is the sum of the rounded hours, so the chart and the
+            # total always agree (the cloud's own daily total may differ by
+            # rounding, docs/TUYA_API.md §6).
+            "total_kwh": round(sum(round(k, 2) for k in saved.values()), 2) if saved else None,
+        }
+
     def _year_ok(self, year: int) -> dict[str, Any]:
         saved = {m: round(k, 2) for m, k in self.store.year_months(year).items()}
         return {
@@ -267,6 +295,9 @@ class HistoryService:
             kind = key[0]
             if kind == "month":
                 self.store.save_month_days(key[1], key[2], self.fetcher.fetch_month_days(key[1], key[2]))
+            elif kind == "day":
+                day = date.fromisoformat(key[1])
+                self.store.save_day_hours(day, self.fetcher.fetch_day_hours(day))
             elif kind == "year":
                 self.store.save_year_months(key[1], self.fetcher.fetch_year_months(key[1]))
             else:

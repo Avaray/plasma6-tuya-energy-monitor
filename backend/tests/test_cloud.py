@@ -14,6 +14,7 @@ TODAY = date(2026, 12, 20)
 DAYS = "tuya.m.dp.stat.days.list"
 MONTHS = "tuya.m.dp.rang.stat.month.list"
 TOTAL = "tuya.m.dp.stat.total"
+HOURS = "tuya.m.dp.rang.stat.hour.list"
 
 
 def fetcher_for(api, **kwargs):
@@ -96,6 +97,47 @@ def test_days_from_other_months_are_ignored():
 def test_month_days_reject_bad_payloads(payload):
     with pytest.raises(FetchError):
         fetcher_for(FakeTuyaApi({DAYS: payload})).fetch_month_days(2026, 11)
+
+
+# ---- day hours ---------------------------------------------------------------------
+
+
+def test_day_hours_request_and_parsing():
+    api = FakeTuyaApi({HOURS: {"2026122014": "0.02", "2026122015": "0.03", "2026122000": "0"}})
+    hours = fetcher_for(api).fetch_day_hours(date(2026, 12, 20))
+    assert hours == {14: 0.02, 15: 0.03, 0: 0.0}
+    assert api.calls == [(HOURS, {"devId": "dev123", "dpId": 17, "type": "sum", "date": "20261220", "auto": 1})]
+
+
+def test_day_hours_empty_reply_is_an_empty_dict():
+    api = FakeTuyaApi({HOURS: {}})
+    assert fetcher_for(api).fetch_day_hours(date(2026, 12, 20)) == {}
+
+
+def test_day_hours_ignore_entries_for_other_days():
+    api = FakeTuyaApi({HOURS: {"2026121914": "0.09", "2026122014": "0.02"}})
+    assert fetcher_for(api).fetch_day_hours(date(2026, 12, 20)) == {14: 0.02}
+
+
+def test_future_day_is_not_requested():
+    api = FakeTuyaApi({})
+    assert fetcher_for(api).fetch_day_hours(date(2026, 12, 21)) == {}
+    assert api.calls == [] and api.logins == 0
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"2026122024": "0.02"},  # hour 24 does not exist
+        {"2026122014": "-1"},  # negative energy
+        {"2026122014": "abc"},
+        {"bad-key": "0.02"},
+        ["not-a-dict"],
+    ],
+)
+def test_day_hours_reject_bad_payloads(payload):
+    with pytest.raises(FetchError):
+        fetcher_for(FakeTuyaApi({HOURS: payload})).fetch_day_hours(date(2026, 12, 20))
 
 
 # ---- year months ---------------------------------------------------------------------

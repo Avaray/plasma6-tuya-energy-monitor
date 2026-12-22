@@ -30,8 +30,8 @@ class Clock:
 class FakeFetcher:
     """Returns successive results from the list; an exception in the list is raised instead of returned."""
 
-    def __init__(self, month=None, year=None, total=None):
-        self.script = {"month": list(month or []), "year": list(year or []), "total": list(total or [])}
+    def __init__(self, month=None, year=None, total=None, day=None):
+        self.script = {"month": list(month or []), "year": list(year or []), "total": list(total or []), "day": list(day or [])}
         self.calls = []
 
     def _next(self, kind, *args):
@@ -49,6 +49,9 @@ class FakeFetcher:
 
     def fetch_total(self):
         return self._next("total")
+
+    def fetch_day_hours(self, day):
+        return self._next("day", day)
 
 
 DEC = {date(2026, 12, 18): 3.12, date(2026, 12, 19): 0.0, date(2026, 12, 20): 1.07}
@@ -173,6 +176,47 @@ def test_total_flow(store, clock):
     svc.process_one()
     total = check("/history/total", svc.total())
     assert total["status"] == "ok" and total["total_kwh"] == 912.7
+
+
+# ---- day hours: missing, fresh, future ----------------------------------------------
+
+
+def test_missing_day_is_loading_then_ok(store, clock):
+    fetcher = FakeFetcher(day=[{0: 0.0, 14: 0.02, 15: 0.03}])
+    svc = make(store, clock, fetcher)
+    day = date(2026, 12, 19)
+
+    first = check("/history/day", svc.day(day))
+    assert first["status"] == "loading" and first["hours"] == [] and first["total_kwh"] is None
+    assert svc.process_one() is True
+
+    done = check("/history/day", svc.day(day))
+    assert done["status"] == "ok" and done["date"] == "2026-12-19" and done["fetched_at"] == clock.t
+    assert len(done["hours"]) == 24  # always all 24 hours, null = no data
+    by_hour = {h["hour"]: h["kwh"] for h in done["hours"]}
+    assert by_hour[0] == 0.0 and by_hour[14] == 0.02 and by_hour[15] == 0.03
+    assert by_hour[1] is None and by_hour[23] is None
+    assert done["total_kwh"] == 0.05
+    assert fetcher.calls == [("day", day)]
+
+
+def test_day_with_no_hours_has_null_total(store, clock):
+    fetcher = FakeFetcher(day=[{}])
+    svc = make(store, clock, fetcher)
+    svc.day(date(2026, 12, 19))
+    assert svc.process_one() is True
+    done = check("/history/day", svc.day(date(2026, 12, 19)))
+    assert done["status"] == "ok" and done["total_kwh"] is None
+    assert all(h["kwh"] is None for h in done["hours"])
+
+
+def test_future_day_is_ok_with_null_hours_and_no_fetch(store, clock):
+    fetcher = FakeFetcher()
+    svc = make(store, clock, fetcher)
+    done = check("/history/day", svc.day(date(2026, 12, 21)))
+    assert done["status"] == "ok" and done["total_kwh"] is None
+    assert len(done["hours"]) == 24 and all(h["kwh"] is None for h in done["hours"])
+    assert svc.process_one() is False and fetcher.calls == []
 
 
 # ---- errors ----------------------------------------------------------------------------

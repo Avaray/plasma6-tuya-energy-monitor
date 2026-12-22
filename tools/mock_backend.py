@@ -30,7 +30,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 from energy_backend.livebuffer import LiveBuffer, Sample
-from energy_backend.server import ApiError, int_param, make_server
+from energy_backend.server import ApiError, date_param, int_param, make_server
 
 
 class MockState:
@@ -160,6 +160,41 @@ class MockState:
             "total_kwh": round(sum(k for _, k in days), 2) if days else None,
         }
 
+    def hourly_kwh(self, day: date) -> list[float | None]:
+        """24 hourly values adding up to the daily total (None = no data)."""
+        daily = self.daily_kwh(day)
+        if daily is None:
+            return [None] * 24
+        today = self._today()
+        weights = [0.55 + 0.30 * math.sin((h - 6) / 24 * 2 * math.pi) + (0.55 if h in (7, 8, 18, 19, 20) else 0.0) for h in range(24)]
+        if day == today:
+            now = datetime.fromtimestamp(self.clock())
+            weights = [w if h <= now.hour else 0.0 for h, w in enumerate(weights)]
+        total_weight = sum(weights) or 1.0
+        hours: list[float | None] = [round(daily * w / total_weight, 2) if w > 0 else None for w in weights]
+        present = [h for h in hours if h is not None]
+        if present:  # absorb the rounding drift into the largest hour
+            drift = round(daily - round(sum(present), 2), 2)
+            if drift:
+                peak = max(range(24), key=lambda h: hours[h] if hours[h] is not None else -1.0)
+                hours[peak] = round((hours[peak] or 0.0) + drift, 2)
+        return hours
+
+    def history_day(self, query: dict[str, list[str]]) -> dict[str, Any]:
+        day = date_param(query, "date")
+        base = {"date": day.isoformat()}
+        if self._is_loading(("day", day.isoformat())):
+            return {**base, "status": "loading", "fetched_at": None, "hours": [], "total_kwh": None}
+        hours = self.hourly_kwh(day)
+        present = [kwh for kwh in hours if kwh is not None]
+        return {
+            **base,
+            "status": "ok",
+            "fetched_at": round(self.clock(), 3),
+            "hours": [{"hour": h, "kwh": kwh} for h, kwh in enumerate(hours)],
+            "total_kwh": round(sum(present), 2) if present else None,
+        }
+
     def history_year(self, query: dict[str, list[str]]) -> dict[str, Any]:
         year = int_param(query, "year", lo=2000, hi=2100)
         if self._is_loading(("year", year)):
@@ -202,6 +237,7 @@ class MockState:
             "/health": lambda: self.health(),
             "/live": lambda: self.live(query),
             "/history/month": lambda: self.history_month(query),
+            "/history/day": lambda: self.history_day(query),
             "/history/year": lambda: self.history_year(query),
             "/history/total": lambda: self.history_total(),
             "/history/range": lambda: self.history_range(),

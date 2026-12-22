@@ -96,9 +96,37 @@ fi
 if [[ "$NONINTERACTIVE" != 1 && "$HAS_TTY" == 1 ]] \
     && grep -qE 'ENTER_YOUR|your@email' "$CONFIG_FILE"; then
   echo "  The configuration is still a template — enter the data (empty Enter = skip/default):"
-  prompt_read CFG_IP "  Socket IP address [192.168.0.50]: " "192.168.0.50"
-  prompt_read CFG_DEV_ID "  Socket dev_id: "
-  prompt_read CFG_LOCAL_KEY "  Socket local_key: " "" 1
+  # Optional: find the plug on the LAN first (IP + dev_id from its broadcast;
+  # the local_key only when TinyTuya already knows it). The interactive picker
+  # prints the prompts on stderr (redirected to /dev/tty) and one JSON object on stdout.
+  CFG_IP_DISC="" CFG_DEV_DISC="" CFG_KEY_DISC="" CFG_VER_DISC=""
+  prompt_read CFG_DISCOVER "  Scan the LAN for Tuya plugs now (about 12 s)? [y/N]: " ""
+  if [[ "$CFG_DISCOVER" =~ ^[yY](es)?$ ]]; then
+    echo "  Scanning the network..."
+    if DISCOVERED_JSON="$(cd "$BACKEND" && "$VENV/bin/python" -m energy_backend.discovery --interactive --timeout 12 2>/dev/tty)" \
+        && [[ -n "$DISCOVERED_JSON" && "$DISCOVERED_JSON" != "null" ]]; then
+      # Turn the chosen device into shell assignments (shlex-quoted, so even a
+      # hostile broadcast cannot inject shell code) and pick them up as defaults.
+      eval "$(DISCOVERED_JSON="$DISCOVERED_JSON" "$VENV/bin/python" - <<'PY'
+import json, os, shlex
+device = json.loads(os.environ["DISCOVERED_JSON"])
+def val(key, env_name):
+    value = device.get(key)
+    print(f"{env_name}={shlex.quote(str(value) if value is not None else '')}")
+val("ip", "CFG_IP_DISC")
+val("dev_id", "CFG_DEV_DISC")
+val("local_key", "CFG_KEY_DISC")
+val("version", "CFG_VER_DISC")
+PY
+)"
+      echo "  Found: $CFG_IP_DISC (dev_id $CFG_DEV_DISC${CFG_VER_DISC:+, protocol $CFG_VER_DISC})"
+    else
+      echo "  No plug picked — please enter the data manually below."
+    fi
+  fi
+  prompt_read CFG_IP "  Socket IP address [${CFG_IP_DISC:-192.168.0.50}]: " "${CFG_IP_DISC:-192.168.0.50}"
+  prompt_read CFG_DEV_ID "  Socket dev_id: " "$CFG_DEV_DISC"
+  prompt_read CFG_LOCAL_KEY "  Socket local_key: " "$CFG_KEY_DISC" 1
   prompt_read CFG_USERNAME "  LEDVANCE/Tuya account e-mail: "
   prompt_read CFG_COUNTRY "  Account country code [48]: " "48"
   prompt_read CFG_PASSWORD "  LEDVANCE/Tuya account password: " "" 1
@@ -109,7 +137,7 @@ if [[ "$NONINTERACTIVE" != 1 && "$HAS_TTY" == 1 ]] \
     CFG_COUNTRY_OK=""
   fi
   if ! CFG_IP="$CFG_IP" CFG_DEV_ID="$CFG_DEV_ID" CFG_LOCAL_KEY="$CFG_LOCAL_KEY" \
-      CFG_USERNAME="$CFG_USERNAME" CFG_COUNTRY="$CFG_COUNTRY_OK" \
+      CFG_USERNAME="$CFG_USERNAME" CFG_COUNTRY="$CFG_COUNTRY_OK" CFG_PROTOCOL="$CFG_VER_DISC" \
       "$VENV/bin/python" - "$BACKEND" "$CONFIG_FILE" <<'PY'
 import os, sys
 sys.path.insert(0, sys.argv[1])
@@ -121,6 +149,8 @@ for env, key in (("CFG_IP", "ip"), ("CFG_DEV_ID", "dev_id"),
         kwargs[key] = os.environ[env]
 if os.environ.get("CFG_COUNTRY"):
     kwargs["country_code"] = int(os.environ["CFG_COUNTRY"])
+if os.environ.get("CFG_PROTOCOL"):
+    kwargs["protocol_version"] = os.environ["CFG_PROTOCOL"]
 update_config_file(sys.argv[2], **kwargs)
 PY
   then

@@ -37,10 +37,12 @@ log = logging.getLogger(__name__)
 DP_ENERGY = 17  # add_ele: energy increment reported to the cloud (docs/TUYA_API.md §1)
 STAT_TOTAL = "tuya.m.dp.stat.total"
 STAT_DAYS = "tuya.m.dp.stat.days.list"
+STAT_HOURS = "tuya.m.dp.rang.stat.hour.list"  # per-hour sums for one day (docs/TUYA_API.md §6)
 STAT_MONTHS = "tuya.m.dp.rang.stat.month.list"
 
 _DAY_KEY = re.compile(r"^(\d{2})-(\d{2})$")
 _MONTH_KEY = re.compile(r"^(\d{4})(\d{2})$")
+_HOUR_KEY = re.compile(r"^(\d{4})(\d{2})(\d{2})(\d{2})$")
 
 
 def classify_error(text: str, *, prefix: str = "") -> FetchError:
@@ -169,6 +171,35 @@ class CloudFetcher:
                 raise FetchError(f"Invalid day in cloud reply: {key!r}") from None
             if day.month == month:
                 out[day] = _kwh(raw, f"day {key}")
+        return out
+
+    def fetch_day_hours(self, day: date) -> dict[int, float]:
+        """Per-hour kWh for one day (hour -> kWh, only hours with data).
+
+        Hours absent from the reply are "no data", not zero (docs/TUYA_API.md §6:
+        the cloud rounds each value to 0.01 kWh, so the hours may not add up
+        exactly to the daily total from the days action).
+        """
+        if day > self._today():
+            return {}  # the future: nothing to query
+        result = self._call(STAT_HOURS, {"date": day.strftime("%Y%m%d"), "auto": 1})
+        if not isinstance(result, dict):
+            raise FetchError("Cloud reply for the day hours is not an object")
+        out: dict[int, float] = {}
+        for key, raw in result.items():
+            match = _HOUR_KEY.match(str(key))
+            if not match:
+                raise FetchError(f"Invalid hour key in cloud reply: {key!r}")
+            try:
+                entry_day = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+            except ValueError:
+                raise FetchError(f"Invalid hour key in cloud reply: {key!r}") from None
+            if entry_day != day:
+                continue
+            hour = int(match.group(4))
+            if not 0 <= hour <= 23:
+                raise FetchError(f"Invalid hour in cloud reply: {key!r}")
+            out[hour] = _kwh(raw, f"hour {key}")
         return out
 
     def fetch_year_months(self, year: int) -> dict[int, float]:

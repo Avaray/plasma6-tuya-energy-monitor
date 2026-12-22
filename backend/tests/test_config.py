@@ -238,6 +238,20 @@ def test_update_config_file_can_set_local_key_for_installer(tmp_path):
     assert loaded.device.local_key == "key123" and loaded.device.dev_id == "dev456"
 
 
+def test_update_config_file_can_set_protocol_version_for_installer(tmp_path):
+    path = write_config(tmp_path, '[device]\ndev_id = "x"\nprotocol_version = "3.3"\n[cloud]\nusername = "u"\n')
+    applied = cfg.update_config_file(path, protocol_version="3.4")
+    assert applied == {"protocol_version": "3.4"}
+    assert cfg.load_config(path).device.protocol_version == "3.4"
+
+
+@pytest.mark.parametrize("version", ["", "abc", "-3.3", "0"])
+def test_update_config_file_rejects_bad_protocol_version(tmp_path, version):
+    path = write_config(tmp_path, '[device]\ndev_id = "x"\n[cloud]\nusername = "u"\n')
+    with pytest.raises(ConfigError, match="protocol_version"):
+        cfg.update_config_file(path, protocol_version=version)
+
+
 def test_read_public_config_has_no_secrets(tmp_path):
     path = write_config(
         tmp_path,
