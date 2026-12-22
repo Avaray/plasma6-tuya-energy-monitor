@@ -36,6 +36,10 @@ KCMUtils.SimpleKCM {
 
     property string backendStatusText: ""
     property bool backendStatusOk: false
+    // Plugs found by the last /discover scan (public fields only) and whether
+    // a scan is currently running.
+    property var foundPlugs: []
+    property bool discovering: false
     // Guard against wiping the saved configuration while the page loads:
     // field handlers only run after Component.onCompleted.
     property bool settingsReady: false
@@ -68,10 +72,10 @@ KCMUtils.SimpleKCM {
         page.backendStatusOk = ok
     }
 
-    function requestJson(method, path, payload, onOk, onFail) {
+    function requestJson(method, path, payload, onOk, onFail, timeoutMs) {
         const xhr = new XMLHttpRequest()
         let finished = false
-        xhr.timeout = 8000
+        xhr.timeout = timeoutMs || 8000
         xhr.ontimeout = function () {
             if (!finished) {
                 finished = true
@@ -131,6 +135,31 @@ KCMUtils.SimpleKCM {
         }, function () {
             // the backend may be offline; the fields stay empty
         })
+    }
+
+    // Asks the backend to scan the LAN for Tuya plugs (POST /discover) and
+    // fills the socket address field with the result. With exactly one plug
+    // found it is applied immediately; with several, the user picks one from
+    // the combo box below the field.
+    function findInNetwork() {
+        page.discovering = true
+        setBackendStatus(History.tr(page.cfg_language, "Searching the network…"), true)
+        requestJson("POST", "/discover", { timeout_seconds: 8 }, function (data) {
+            page.discovering = false
+            const devices = Array.isArray(data.devices) ? data.devices : []
+            page.foundPlugs = devices
+            if (devices.length === 0) {
+                setBackendStatus(History.tr(page.cfg_language, "No plugs found in the network (is the socket powered and on the same LAN?)"), false)
+            } else if (devices.length === 1) {
+                deviceIpField.text = devices[0].ip
+                setBackendStatus(History.tr(page.cfg_language, "Plug found: %1", devices[0].ip), true)
+            } else {
+                setBackendStatus(History.tr(page.cfg_language, "Found %1 plug(s) in the network — choose one below.", devices.length), true)
+            }
+        }, function (message) {
+            page.discovering = false
+            setBackendStatus(message, false)
+        }, 20000)
     }
 
     function doRestartBackend() {
@@ -288,6 +317,34 @@ KCMUtils.SimpleKCM {
 
             Kirigami.FormData.label: History.tr(page.cfg_language, "Socket address (IP):")
             placeholderText: "e.g. 192.168.0.50"
+        }
+
+        RowLayout {
+            QQC2.Button {
+                text: History.tr(page.cfg_language, "Find in network")
+                icon.name: "network-wireless"
+                enabled: !page.discovering
+                onClicked: page.findInNetwork()
+            }
+            QQC2.BusyIndicator {
+                visible: page.discovering
+                running: visible
+            }
+        }
+
+        QQC2.ComboBox {
+            id: foundPlugCombo
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Found in the network:")
+            visible: page.foundPlugs.length > 1
+            model: page.foundPlugs.map(function (device) {
+                return device.ip + (device.dev_id ? " (" + device.dev_id + ")" : "")
+            })
+            onCurrentIndexChanged: {
+                if (page.settingsReady && currentIndex >= 0 && currentIndex < page.foundPlugs.length) {
+                    deviceIpField.text = page.foundPlugs[currentIndex].ip
+                }
+            }
         }
 
         QQC2.TextField {

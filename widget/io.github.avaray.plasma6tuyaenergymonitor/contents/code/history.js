@@ -38,6 +38,7 @@ var STRINGS_PL = {
     "%1 %2/kWh": "%1 %2/kWh",
     "Also save the password in the widget (not recommended)": "Zapisz hasło także w widgecie (niezalecane)",
     "Avg/day": "Śr./dzień",
+    "Avg/hour": "Śr./godzinę",
     "Avg/month": "Śr./miesiąc",
     "Backend address:": "Adres backendu:",
     "Backend does not respond": "Backend nie odpowiada",
@@ -61,17 +62,22 @@ var STRINGS_PL = {
     "fetched: %1": "pobrano: %1",
     "Fetching data from the cloud…": "Pobieranie danych z chmury…",
     "Fill in the socket address, login or password.": "Uzupełnij adres gniazdka, login lub hasło.",
+    "Find in network": "Znajdź w sieci",
+    "Found %1 plug(s) in the network — choose one below.": "Znaleziono w sieci gniazdka (%1) — wybierz jedno poniżej.",
+    "Found in the network:": "Znalezione w sieci:",
     "General": "Ogólne",
-    "History window height (px):": "Wysokość okna historii (px):",
-    "History window width (px):": "Szerokość okna historii (px):",
+    "Hourly usage": "Zużycie godzinowe",
     "Invalid backend response": "Nieprawidłowa odpowiedź backendu",
     "Language:": "Język:",
     "live: %1 · cloud: %2": "live: %1 · chmura: %2",
     "Login (e-mail):": "Login (e-mail):",
     "missing: %1": "brak: %1",
+    "Next day": "Następny dzień",
     "Next month": "Następny miesiąc",
     "Next year": "Następny rok",
     "No connection to backend": "Brak połączenia z backendem",
+    "No hourly data for this day": "Brak danych godzinowych dla tego dnia",
+    "No plugs found in the network (is the socket powered and on the same LAN?)": "Nie znaleziono gniazdek w sieci (czy gniazdko jest włączone i w tej samej sieci LAN?)",
     "No data for this month": "Brak danych dla tego miesiąca",
     "no data": "brak danych",
     "none": "brak",
@@ -80,6 +86,8 @@ var STRINGS_PL = {
     "No saved data": "Brak zapisanych danych",
     "Number of bars in the icon:": "Liczba słupków w ikonie:",
     "Password:": "Hasło:",
+    "Plug found: %1": "Znaleziono gniazdko: %1",
+    "Previous day": "Poprzedni dzień",
     "Previous month": "Poprzedni miesiąc",
     "Previous year": "Poprzedni rok",
     "Price per 1 kWh:": "Cena za 1 kWh:",
@@ -88,8 +96,10 @@ var STRINGS_PL = {
     "Restart backend": "Uruchom ponownie backend",
     "Restart backend after saving": "Restartuj backend po zapisie",
     "Saved to the backend. The address and login take effect after a backend restart.": "Zapisano w backendzie. Adres i login zadziałają po restarcie backendu.",
+    "Searching the network…": "Skanowanie sieci…",
     "Save to backend": "Zapisz w backendzie",
     "Show all months in the year": "Pokaż wszystkie miesiące w roku",
+    "Show hourly breakdown": "Pokaż podział na godziny",
     "Socket address (IP):": "Adres gniazdka (IP):",
     "(socket offline)": "(gniazdko offline)",
     "Socket offline": "Gniazdko offline",
@@ -169,6 +179,41 @@ function shiftMonth(year, month, delta) {
 
 function compareMonths(a, b) {
     return monthIndex(a.year, a.month) - monthIndex(b.year, b.month);
+}
+
+// Shifts a "YYYY-MM-DD" date by delta days (UTC arithmetic, so DST cannot
+// skew the result). Returns null for malformed or non-existent dates.
+function shiftDayIso(iso, delta) {
+    var match = typeof iso === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+    if (!match) {
+        return null;
+    }
+    var time = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    var base = new Date(time);
+    // Round-trip check rejects overflow dates such as 2026-02-30.
+    if (base.getUTCFullYear() !== Number(match[1])
+        || base.getUTCMonth() !== Number(match[2]) - 1
+        || base.getUTCDate() !== Number(match[3])) {
+        return null;
+    }
+    var shifted = new Date(time + delta * 86400000);
+    return isoDate(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
+}
+
+// minIso and maxIso are "YYYY-MM-DD" strings or null (no limit); ISO dates
+// compare chronologically as plain strings.
+function canShiftDay(iso, delta, minIso, maxIso) {
+    var target = shiftDayIso(iso, delta);
+    if (target === null) {
+        return false;
+    }
+    if (minIso && target < minIso) {
+        return false;
+    }
+    if (maxIso && target > maxIso) {
+        return false;
+    }
+    return true;
 }
 
 // min and max are {year, month} or null (no limit). Shifting by a year: delta = +-12.
@@ -290,6 +335,35 @@ function buildYearRows(year, months, price, today, lang) {
             hasData: has,
             isCurrent: relation === 0,
             isFuture: relation > 0
+        });
+    }
+    return rows;
+}
+
+// hours: [{hour, kwh}] from /history/day. Always 24 rows (0-23); an hour
+// without a numeric kWh is "no data" (hasData false), never a measured zero.
+function buildHourRows(hours, price) {
+    var byHour = {};
+    if (Array.isArray(hours)) {
+        for (var i = 0; i < hours.length; ++i) {
+            var entry = hours[i];
+            if (entry && isNumber(entry.hour) && Math.floor(entry.hour) === entry.hour
+                && entry.hour >= 0 && entry.hour <= 23 && isNumber(entry.kwh)) {
+                byHour[entry.hour] = entry.kwh;
+            }
+        }
+    }
+    var rows = [];
+    for (var hour = 0; hour < 24; ++hour) {
+        var has = byHour.hasOwnProperty(hour);
+        var kwh = has ? byHour[hour] : null;
+        rows.push({
+            hour: hour,
+            label: pad2(hour) + ":00",
+            kwh: kwh,
+            cost: dayCost(kwh, price),
+            hasData: has,
+            isFuture: false
         });
     }
     return rows;

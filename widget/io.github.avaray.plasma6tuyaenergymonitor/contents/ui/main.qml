@@ -49,6 +49,12 @@ PlasmoidItem {
     property string yearStatus: "unknown"
     property string yearError: ""
 
+    // Day view: selectedDay is "YYYY-MM-DD" while viewMode === "day".
+    property string selectedDay: ""
+    property var dayData: null
+    property string dayStatus: "unknown"
+    property string dayError: ""
+
     // Today's usage (kWh or null) for the tray tooltip.
     property var todayKwh: null
 
@@ -123,12 +129,20 @@ PlasmoidItem {
         yearStatus: root.yearStatus
         yearError: root.yearError
 
+        selectedDay: root.selectedDay
+        dayData: root.dayData
+        dayStatus: root.dayStatus
+        dayError: root.dayError
+
         onRefreshRequested: root.refreshAll()
         onRetryRequested: root.refreshCurrentView()
         onShiftMonthRequested: delta => root.shiftMonth(delta)
         onShiftYearRequested: delta => root.shiftYear(delta)
+        onShiftDayRequested: delta => root.shiftDay(delta)
         onSelectMonthRequested: (year, month) => root.openMonth(year, month)
         onToggleViewModeRequested: root.toggleViewMode()
+        onOpenDayRequested: iso => root.openDay(iso)
+        onBackToMonthRequested: root.backToMonth()
     }
 
     // ---- HTTP communication -----------------------------------------------------
@@ -321,6 +335,54 @@ PlasmoidItem {
             })
     }
 
+    function todayIso() {
+        return History.isoDate(root.today.year, root.today.month, root.today.day)
+    }
+
+    function minDayIso() {
+        return root.firstMonth ? History.isoDate(root.firstMonth.year, root.firstMonth.month, 1) : null
+    }
+
+    function refreshDay(iso) {
+        dayRetry.stop()
+        if (!iso || History.shiftDayIso(iso, 0) === null) {
+            return
+        }
+        const reqIso = iso
+        if (reqIso === root.selectedDay) {
+            if (!root.dayData || root.dayData.date !== reqIso) {
+                root.dayStatus = "loading"
+                root.dayError = ""
+            }
+        }
+        request("/history/day?date=" + reqIso,
+            function (data) {
+                // Ignore a late response if the user already switched day.
+                if (reqIso !== root.selectedDay) {
+                    return
+                }
+                root.dayStatus = data.status
+                if (data.status === "ok") {
+                    root.dayData = data
+                    root.dayError = ""
+                } else if (data.status === "loading") {
+                    root.dayData = null
+                    root.dayError = ""
+                    dayRetry.restart()
+                } else {
+                    root.dayData = null
+                    root.dayError = data.error || History.tr(root.language, "Unknown cloud error")
+                }
+            },
+            function (message) {
+                if (reqIso !== root.selectedDay) {
+                    return
+                }
+                root.dayStatus = "error"
+                root.dayError = message
+            })
+    }
+
     function refreshTodaySummary() {
         updateToday()
         if (root.selectedYear === root.today.year && root.selectedMonth === root.today.month && root.viewMode === "month") {
@@ -340,6 +402,8 @@ PlasmoidItem {
         updateToday()
         if (root.viewMode === "year") {
             refreshYear(root.selectedYear)
+        } else if (root.viewMode === "day" && root.selectedDay) {
+            refreshDay(root.selectedDay)
         } else {
             refreshMonth(root.selectedYear, root.selectedMonth)
         }
@@ -407,6 +471,9 @@ PlasmoidItem {
     }
 
     function toggleViewMode() {
+        if (root.viewMode === "day") {
+            return  // in the day view the title button goes back to the month (backToMonth)
+        }
         if (root.viewMode === "month") {
             root.viewMode = "year"
             refreshYear(root.selectedYear)
@@ -414,6 +481,41 @@ PlasmoidItem {
             root.viewMode = "month"
             refreshMonth(root.selectedYear, root.selectedMonth)
         }
+    }
+
+    function syncMonthToDay(iso) {
+        const parts = iso.split("-")
+        root.selectedYear = Number(parts[0])
+        root.selectedMonth = Number(parts[1])
+    }
+
+    function openDay(iso) {
+        if (!iso || !History.canShiftDay(iso, 0, root.minDayIso(), root.todayIso())) {
+            return
+        }
+        root.selectedDay = iso
+        root.syncMonthToDay(iso)
+        root.viewMode = "day"
+        root.refreshDay(iso)
+    }
+
+    function backToMonth() {
+        root.viewMode = "month"
+        dayRetry.stop()
+        root.refreshMonth(root.selectedYear, root.selectedMonth)
+    }
+
+    function shiftDay(delta) {
+        if (root.viewMode !== "day" || !root.selectedDay) {
+            return
+        }
+        if (!History.canShiftDay(root.selectedDay, delta, root.minDayIso(), root.todayIso())) {
+            return
+        }
+        const target = History.shiftDayIso(root.selectedDay, delta)
+        root.selectedDay = target
+        root.syncMonthToDay(target)
+        root.refreshDay(target)
     }
 
     // ---- timers ---------------------------------------------------------------
@@ -467,6 +569,17 @@ PlasmoidItem {
         }
     }
 
+    Timer {
+        id: dayRetry
+        interval: 2000
+        repeat: false
+        onTriggered: {
+            if (root.viewMode === "day" && root.selectedDay) {
+                root.refreshDay(root.selectedDay)
+            }
+        }
+    }
+
     Component.onCompleted: {
         History.LANGUAGE = root.language
         refreshRange()
@@ -480,6 +593,7 @@ PlasmoidItem {
         } else {
             monthRetry.stop()
             yearRetry.stop()
+            dayRetry.stop()
         }
     }
 
@@ -492,6 +606,12 @@ PlasmoidItem {
             root.health = null
             root.monthData = null
             root.yearData = null
+            root.dayData = null
+            root.dayStatus = "unknown"
+            root.selectedDay = ""
+            if (root.viewMode === "day") {
+                root.viewMode = "month"
+            }
             root.todayKwh = null
             root.firstMonth = null
             root.rangeStatus = "unknown"

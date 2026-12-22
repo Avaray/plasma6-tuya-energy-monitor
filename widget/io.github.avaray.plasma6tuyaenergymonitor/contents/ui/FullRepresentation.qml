@@ -46,12 +46,20 @@ ColumnLayout {
     property string yearStatus: "unknown"
     property string yearError: ""
 
+    property string selectedDay: ""
+    property var dayData: null
+    property string dayStatus: "unknown"
+    property string dayError: ""
+
     signal refreshRequested()
     signal retryRequested()
     signal shiftMonthRequested(int delta)
     signal shiftYearRequested(int delta)
+    signal shiftDayRequested(int delta)
     signal selectMonthRequested(int year, int month)
     signal toggleViewModeRequested()
+    signal openDayRequested(string iso)
+    signal backToMonthRequested()
 
     readonly property real price: Plasmoid.configuration.pricePerKwh
     readonly property string currency: Plasmoid.configuration.currencySymbol
@@ -98,9 +106,33 @@ ColumnLayout {
     readonly property var todayMonth: ({ year: today.year, month: today.month })
 
     readonly property bool isYearView: viewMode === "year"
-    readonly property string activeStatus: isYearView ? yearStatus : monthStatus
-    readonly property string activeError: isYearView ? yearError : monthError
-    readonly property var activeData: isYearView ? yearData : monthData
+    readonly property bool isDayView: viewMode === "day"
+    readonly property string activeStatus: isDayView ? dayStatus : (isYearView ? yearStatus : monthStatus)
+    readonly property string activeError: isDayView ? dayError : (isYearView ? yearError : monthError)
+    readonly property var activeData: isDayView ? dayData : (isYearView ? yearData : monthData)
+
+    readonly property var hourRows: {
+        if (!dayData || dayData.status !== "ok" || !Array.isArray(dayData.hours)) {
+            return []
+        }
+        return History.buildHourRows(dayData.hours, price)
+    }
+    readonly property var hourValues: hourRows.map(row => row.kwh)
+
+    readonly property string todayIso: History.isoDate(today.year, today.month, today.day)
+    readonly property string minDayIso: firstMonth ? History.isoDate(firstMonth.year, firstMonth.month, 1) : null
+    readonly property bool canPrevDay: selectedDay.length > 0 && History.canShiftDay(selectedDay, -1, minDayIso, todayIso)
+    readonly property bool canNextDay: selectedDay.length > 0 && History.canShiftDay(selectedDay, 1, minDayIso, todayIso)
+    readonly property string selectedDayTitle: {
+        const parts = selectedDay.split("-")
+        if (parts.length !== 3) {
+            return selectedDay
+        }
+        const y = Number(parts[0])
+        const m = Number(parts[1])
+        const d = Number(parts[2])
+        return History.weekdayName(y, m, d, full.language) + " " + d + " " + History.monthName(m, full.language) + " " + y
+    }
 
     readonly property var dayRows: {
         if (!monthData || monthData.status !== "ok" || !Array.isArray(monthData.days)) {
@@ -116,7 +148,7 @@ ColumnLayout {
         return History.buildYearRows(selectedYear, yearData.months, price, today, full.language)
     }
 
-    readonly property var activeSummary: History.summarize(isYearView ? yearRows : dayRows, price)
+    readonly property var activeSummary: History.summarize(isDayView ? hourRows : (isYearView ? yearRows : dayRows), price)
     readonly property real peakKwh: activeSummary.peak && activeSummary.peak.kwh > 0
         ? activeSummary.peak.kwh
         : 0
@@ -279,7 +311,7 @@ ColumnLayout {
 
         QQC2.ToolButton {
             icon.name: "go-first"
-            visible: !full.isYearView
+            visible: !full.isYearView && !full.isDayView
             enabled: full.canPrevYear
             onClicked: full.shiftYearRequested(-1)
             QQC2.ToolTip.visible: hovered
@@ -288,48 +320,58 @@ ColumnLayout {
 
         QQC2.ToolButton {
             icon.name: "go-previous"
-            enabled: full.isYearView ? full.canPrevYear : full.canPrevMonth
+            enabled: full.isDayView ? full.canPrevDay : (full.isYearView ? full.canPrevYear : full.canPrevMonth)
             onClicked: {
-                if (full.isYearView) {
+                if (full.isDayView) {
+                    full.shiftDayRequested(-1)
+                } else if (full.isYearView) {
                     full.shiftYearRequested(-1)
                 } else {
                     full.shiftMonthRequested(-1)
                 }
             }
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: full.isYearView ? History.tr(full.language, "Previous year") : History.tr(full.language, "Previous month")
+            QQC2.ToolTip.text: full.isDayView
+                ? History.tr(full.language, "Previous day")
+                : (full.isYearView ? History.tr(full.language, "Previous year") : History.tr(full.language, "Previous month"))
         }
 
         QQC2.ToolButton {
             Layout.fillWidth: true
             font.bold: true
-            text: full.isYearView
-                ? String(full.selectedYear)
-                : History.monthTitle(full.selectedYear, full.selectedMonth, full.language)
-            onClicked: full.toggleViewModeRequested()
+            text: full.isDayView
+                ? full.selectedDayTitle
+                : (full.isYearView
+                    ? String(full.selectedYear)
+                    : History.monthTitle(full.selectedYear, full.selectedMonth, full.language))
+            onClicked: full.isDayView ? full.backToMonthRequested() : full.toggleViewModeRequested()
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: full.isYearView
+            QQC2.ToolTip.text: (full.isDayView || full.isYearView)
                 ? History.tr(full.language, "Back to month view")
                 : History.tr(full.language, "Show all months in the year")
         }
 
         QQC2.ToolButton {
             icon.name: "go-next"
-            enabled: full.isYearView ? full.canNextYear : full.canNextMonth
+            enabled: full.isDayView ? full.canNextDay : (full.isYearView ? full.canNextYear : full.canNextMonth)
             onClicked: {
-                if (full.isYearView) {
+                if (full.isDayView) {
+                    full.shiftDayRequested(1)
+                } else if (full.isYearView) {
                     full.shiftYearRequested(1)
                 } else {
                     full.shiftMonthRequested(1)
                 }
             }
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: full.isYearView ? History.tr(full.language, "Next year") : History.tr(full.language, "Next month")
+            QQC2.ToolTip.text: full.isDayView
+                ? History.tr(full.language, "Next day")
+                : (full.isYearView ? History.tr(full.language, "Next year") : History.tr(full.language, "Next month"))
         }
 
         QQC2.ToolButton {
             icon.name: "go-last"
-            visible: !full.isYearView
+            visible: !full.isYearView && !full.isDayView
             enabled: full.canNextYear
             onClicked: full.shiftYearRequested(1)
             QQC2.ToolTip.visible: hovered
@@ -373,7 +415,7 @@ ColumnLayout {
                     if (full.activeSummary.averageKwh === null) {
                         return History.tr(full.language, "No readings in this period")
                     }
-                    const avgLabel = full.isYearView ? History.tr(full.language, "Avg/month") : History.tr(full.language, "Avg/day")
+                    const avgLabel = full.isDayView ? History.tr(full.language, "Avg/hour") : (full.isYearView ? History.tr(full.language, "Avg/month") : History.tr(full.language, "Avg/day"))
                     let line = avgLabel + ": " + History.formatKwh(full.activeSummary.averageKwh, full.language)
                     if (full.activeSummary.missing > 0) {
                         line += " · " + History.tr(full.language, "missing: %1", full.activeSummary.missing)
@@ -454,7 +496,7 @@ ColumnLayout {
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.largeSpacing * 2
-            visible: full.online && full.activeStatus === "ok" && full.activeSummary.count === 0 && !full.isYearView
+            visible: full.online && full.activeStatus === "ok" && full.activeSummary.count === 0 && !full.isYearView && !full.isDayView
             icon.name: "view-calendar-month"
             text: History.tr(full.language, "No data for this month")
             explanation: full.firstMonth
@@ -462,10 +504,142 @@ ColumnLayout {
                 : ""
         }
 
+        // Day view without any hourly data
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.largeSpacing * 2
+            visible: full.online && full.isDayView && full.activeStatus === "ok" && full.activeSummary.count === 0
+            icon.name: "view-calendar-month"
+            text: History.tr(full.language, "No hourly data for this day")
+        }
+
+        // Day view: hourly bar chart + hour list
+        ColumnLayout {
+            anchors.fill: parent
+            visible: full.online && full.isDayView && full.activeStatus === "ok" && full.activeSummary.count > 0
+            spacing: Kirigami.Units.smallSpacing
+
+            BarChart {
+                id: hourChart
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 4
+                values: full.hourValues
+                barCount: 24
+                maxPower: 0
+                barColor: liveChart.barColor
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                QQC2.Label {
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    opacity: 0.7
+                    text: "00:00"
+                }
+                Item { Layout.fillWidth: true }
+                QQC2.Label {
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    opacity: 0.7
+                    text: "06:00"
+                }
+                Item { Layout.fillWidth: true }
+                QQC2.Label {
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    opacity: 0.7
+                    text: "12:00"
+                }
+                Item { Layout.fillWidth: true }
+                QQC2.Label {
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    opacity: 0.7
+                    text: "18:00"
+                }
+                Item { Layout.fillWidth: true }
+                QQC2.Label {
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    opacity: 0.7
+                    text: "24:00"
+                }
+            }
+
+            QQC2.ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+
+                ListView {
+                    id: hourList
+                    model: full.hourRows
+                    spacing: 1
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        required property int index
+
+                        width: hourList.width
+                        height: Kirigami.Units.gridUnit * 1.7
+                        color: index % 2 === 1
+                            ? Qt.rgba(Kirigami.Theme.textColor.r,
+                                      Kirigami.Theme.textColor.g,
+                                      Kirigami.Theme.textColor.b, 0.04)
+                            : "transparent"
+                        opacity: modelData.hasData ? 1.0 : 0.6
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Kirigami.Units.smallSpacing
+                            anchors.rightMargin: Kirigami.Units.smallSpacing
+                            spacing: Kirigami.Units.smallSpacing
+
+                            QQC2.Label {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2.2
+                                horizontalAlignment: Text.AlignRight
+                                font.bold: full.activeSummary.peak && full.activeSummary.peak.hour === modelData.hour
+                                text: modelData.label
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: Kirigami.Units.gridUnit * 2
+                                implicitHeight: 6
+
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: modelData.hasData && full.peakKwh > 0
+                                        ? Math.max(2, Math.round(modelData.kwh / full.peakKwh * parent.width))
+                                        : 0
+                                    height: parent.height
+                                    radius: 2
+                                    color: liveChart.barColor
+                                }
+                            }
+
+                            QQC2.Label {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 5.8
+                                horizontalAlignment: Text.AlignRight
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                text: History.formatKwh(modelData.kwh, full.language)
+                            }
+
+                            QQC2.Label {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 3.8
+                                horizontalAlignment: Text.AlignRight
+                                font.bold: modelData.hasData
+                                text: History.formatMoney(modelData.cost, full.currency, full.language)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Month view: day list
         QQC2.ScrollView {
             anchors.fill: parent
-            visible: full.online && full.activeStatus === "ok" && !full.isYearView && full.activeSummary.count > 0
+            visible: full.online && full.activeStatus === "ok" && !full.isYearView && !full.isDayView && full.activeSummary.count > 0
             clip: true
             QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
@@ -542,6 +716,26 @@ ColumnLayout {
                             font.bold: modelData.hasData
                             text: History.formatMoney(modelData.cost, full.currency, full.language)
                         }
+
+                        QQC2.Label {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 0.9
+                            horizontalAlignment: Text.AlignHCenter
+                            visible: modelData.hasData
+                            opacity: 0.55
+                            text: "›"
+                        }
+                    }
+
+                    // A day with data opens its hourly breakdown.
+                    MouseArea {
+                        id: dayRowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: modelData.hasData
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: full.openDayRequested(modelData.date)
+                        QQC2.ToolTip.visible: hovered && modelData.hasData
+                        QQC2.ToolTip.text: History.tr(full.language, "Show hourly breakdown")
                     }
                 }
             }

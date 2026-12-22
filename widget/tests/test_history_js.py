@@ -269,6 +269,54 @@ def test_year_rows_for_other_years(call):
     assert [r["isFuture"] for r in mid_year] == [False] * 6 + [True] * 6
 
 
+# ---- day view: hours and day shifting ---------------------------------------------------
+
+
+def test_shift_day_iso_across_months_and_years(call):
+    assert call("shiftDayIso", "2026-12-20", 1) == "2026-12-21"
+    assert call("shiftDayIso", "2026-12-31", 1) == "2027-01-01"
+    assert call("shiftDayIso", "2026-03-01", -1) == "2026-02-28"
+    assert call("shiftDayIso", "2024-03-01", -1) == "2024-02-29"  # leap year
+    assert call("shiftDayIso", "2026-12-19", 0) == "2026-12-19"
+
+
+@pytest.mark.parametrize("iso", ["2026-02-30", "2026-13-01", "2026-12-1", "19.12.2026", "", None])
+def test_shift_day_iso_rejects_bad_dates(call, iso):
+    assert call("shiftDayIso", iso, 1) is None
+
+
+def test_can_shift_day_respects_bounds(call):
+    assert call("canShiftDay", "2026-12-20", 1, "2026-11-01", "2026-12-20") is False  # today is the max
+    assert call("canShiftDay", "2026-12-20", -1, "2026-11-01", "2026-12-20") is True
+    assert call("canShiftDay", "2026-11-01", -1, "2026-11-01", "2026-12-20") is False  # first month starts here
+    assert call("canShiftDay", "2026-11-01", -1, None, None) is True
+    assert call("canShiftDay", "garbage", 1, None, None) is False
+
+
+def test_build_hour_rows_always_24_with_nulls_for_missing_hours(call):
+    hours = [{"hour": 0, "kwh": 0.0}, {"hour": 14, "kwh": 0.02}, {"hour": 15, "kwh": None}, {"hour": 24, "kwh": 9.9}, {"hour": "x", "kwh": 1.0}]
+    rows = call("buildHourRows", hours, 1.3)
+    assert len(rows) == 24
+    assert [r["hour"] for r in rows] == list(range(24))
+    assert rows[0] == {"hour": 0, "label": "00:00", "kwh": 0.0, "cost": 0.0, "hasData": True, "isFuture": False}
+    assert rows[14]["kwh"] == 0.02 and rows[14]["cost"] == 0.03 and rows[14]["label"] == "14:00"
+    assert rows[15]["hasData"] is False and rows[15]["kwh"] is None and rows[15]["cost"] is None
+    assert not any(r["kwh"] == 9.9 for r in rows)  # out-of-range hours are dropped
+
+
+def test_build_hour_rows_without_input_gives_all_missing(call):
+    rows = call("buildHourRows", None, 1.3)
+    assert len(rows) == 24 and not any(r["hasData"] for r in rows)
+
+
+def test_summarize_hour_rows(call):
+    rows = call("buildHourRows", [{"hour": 8, "kwh": 0.1}, {"hour": 9, "kwh": 0.2}], 1.3)
+    summary = call("summarize", rows, 1.3)
+    assert summary["totalKwh"] == 0.3 and summary["totalCost"] == 0.39
+    assert summary["count"] == 2 and summary["missing"] == 22
+    assert summary["peak"]["hour"] == 9
+
+
 def test_summarize_year_ignores_future_months_in_missing_count(call):
     today = {"year": 2026, "month": 6, "day": 1}
     rows = call("buildYearRows", 2026, months({1: 10.0, 2: 20.0, 6: 5.0}), 1.0, today)
