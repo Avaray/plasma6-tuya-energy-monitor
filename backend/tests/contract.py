@@ -1,8 +1,8 @@
-"""Walidatory formatu odpowiedzi API (PLAN.md §3, "Format odpowiedzi").
+"""Validators for the API response format (docs/PROJECT.md, "HTTP API").
 
-Wspólne dla testów atrapy (tools/mock_backend.py) i przyszłego serwera
-(server.py): oba muszą przechodzić te same sprawdzenia, więc nie rozjadą się.
-Walidatory zgłaszają AssertionError z opisem, co jest nie tak.
+Shared by the mock tests (tools/mock_backend.py) and the (future) server
+(server.py): both must pass the same checks so they do not drift apart.
+Validators raise AssertionError describing what is wrong.
 """
 
 from __future__ import annotations
@@ -18,26 +18,26 @@ def _is_number(value: Any) -> bool:
 
 
 def _number_or_none(value: Any, what: str) -> None:
-    assert value is None or _is_number(value), f"{what}: oczekiwano liczby lub null, jest {value!r}"
+    assert value is None or _is_number(value), f"{what}: expected a number or null, got {value!r}"
 
 
 def _kwh(value: Any, what: str) -> None:
-    assert _is_number(value) and value >= 0, f"{what}: kWh musi być liczbą >= 0, jest {value!r}"
-    assert round(value, 2) == value, f"{what}: kWh nie jest zaokrąglone do 0,01: {value!r}"
+    assert _is_number(value) and value >= 0, f"{what}: kWh must be a number >= 0, got {value!r}"
+    assert round(value, 2) == value, f"{what}: kWh is not rounded to 0.01: {value!r}"
 
 
 def _keys(payload: Any, expected: set[str], what: str) -> None:
-    assert isinstance(payload, dict), f"{what}: oczekiwano obiektu, jest {type(payload).__name__}"
-    assert set(payload) == set(expected), f"{what}: klucze {sorted(payload)} zamiast {sorted(expected)}"
+    assert isinstance(payload, dict), f"{what}: expected an object, got {type(payload).__name__}"
+    assert set(payload) == set(expected), f"{what}: keys {sorted(payload)} instead of {sorted(expected)}"
 
 
 def _status(payload: Any, keys: set[str], what: str) -> str:
-    assert isinstance(payload, dict), f"{what}: oczekiwano obiektu, jest {type(payload).__name__}"
+    assert isinstance(payload, dict), f"{what}: expected an object, got {type(payload).__name__}"
     status = payload.get("status")
-    assert status in STATUSES, f"{what}: nieznany status {status!r}"
+    assert status in STATUSES, f"{what}: unknown status {status!r}"
     if status == "error":
         _keys(payload, keys | {"error"}, what)
-        assert isinstance(payload["error"], str) and payload["error"], f"{what}: brak komunikatu error"
+        assert isinstance(payload["error"], str) and payload["error"], f"{what}: missing error message"
     else:
         _keys(payload, keys, what)
     return status
@@ -45,16 +45,16 @@ def _status(payload: Any, keys: set[str], what: str) -> str:
 
 def _total_matches(values: list[float], total: Any, what: str) -> None:
     if not values:
-        assert total is None, f"{what}: brak danych, a total_kwh = {total!r} (powinno być null)"
+        assert total is None, f"{what}: no data, but total_kwh = {total!r} (should be null)"
     else:
-        assert total == round(sum(values), 2), f"{what}: total_kwh {total!r} != suma {round(sum(values), 2)}"
+        assert total == round(sum(values), 2), f"{what}: total_kwh {total!r} != sum of {round(sum(values), 2)}"
 
 
 def check_health(payload: Any) -> None:
     keys = {"status", "device_online", "last_live_at", "last_cloud_sync_at", "last_error"}
     _keys(payload, keys, "/health")
     assert payload["status"] in {"ok", "error"}, f"/health: status {payload['status']!r}"
-    assert isinstance(payload["device_online"], bool), "/health: device_online musi być bool"
+    assert isinstance(payload["device_online"], bool), "/health: device_online must be a bool"
     _number_or_none(payload["last_live_at"], "/health last_live_at")
     _number_or_none(payload["last_cloud_sync_at"], "/health last_cloud_sync_at")
     assert payload["last_error"] is None or isinstance(payload["last_error"], str)
@@ -63,14 +63,14 @@ def check_health(payload: Any) -> None:
 def check_live(payload: Any) -> None:
     _keys(payload, {"interval_seconds", "samples"}, "/live")
     assert _is_number(payload["interval_seconds"]) and payload["interval_seconds"] > 0
-    assert isinstance(payload["samples"], list), "/live: samples musi być listą"
+    assert isinstance(payload["samples"], list), "/live: samples must be a list"
     for sample in payload["samples"]:
         _keys(sample, {"time", "power_w", "voltage_v", "current_a"}, "/live sample")
         for key, value in sample.items():
-            assert _is_number(value), f"/live sample {key}: oczekiwano liczby, jest {value!r}"
+            assert _is_number(value), f"/live sample {key}: expected a number, got {value!r}"
         assert sample["power_w"] >= 0 and sample["voltage_v"] >= 0 and sample["current_a"] >= 0
     times = [s["time"] for s in payload["samples"]]
-    assert times == sorted(times), "/live: próbki muszą być od najstarszej do najnowszej"
+    assert times == sorted(times), "/live: samples must be from oldest to newest"
 
 
 def check_month(payload: Any) -> None:
@@ -82,21 +82,21 @@ def check_month(payload: Any) -> None:
         return
     if status == "loading":
         assert payload["fetched_at"] is None and payload["days"] == [] and payload["total_kwh"] is None, (
-            "/history/month: status loading wymaga fetched_at=null, days=[], total_kwh=null"
+            "/history/month: status loading requires fetched_at=null, days=[], total_kwh=null"
         )
         return
-    assert _is_number(payload["fetched_at"]), "/history/month: fetched_at musi być liczbą"
+    assert _is_number(payload["fetched_at"]), "/history/month: fetched_at must be a number"
     assert isinstance(payload["days"], list)
     previous = None
     for item in payload["days"]:
         _keys(item, {"date", "kwh"}, "/history/month day")
         assert isinstance(item["date"], str)
         day = date.fromisoformat(item["date"])
-        assert item["date"] == day.isoformat(), f"zły format daty: {item['date']!r}"
-        assert (day.year, day.month) == (year, month), f"dzień {day} spoza miesiąca {year}-{month:02d}"
-        assert previous is None or day > previous, "dni muszą rosnąć i nie mogą się powtarzać"
+        assert item["date"] == day.isoformat(), f"bad date format: {item['date']!r}"
+        assert (day.year, day.month) == (year, month), f"day {day} outside month {year}-{month:02d}"
+        assert previous is None or day > previous, "days must increase and must not repeat"
         previous = day
-        _kwh(item["kwh"], f"dzień {item['date']}")
+        _kwh(item["kwh"], f"day {item['date']}")
     _total_matches([d["kwh"] for d in payload["days"]], payload["total_kwh"], "/history/month")
 
 
@@ -108,17 +108,17 @@ def check_year(payload: Any) -> None:
         return
     if status == "loading":
         assert payload["fetched_at"] is None and payload["months"] == [] and payload["total_kwh"] is None, (
-            "/history/year: status loading wymaga fetched_at=null, months=[], total_kwh=null"
+            "/history/year: status loading requires fetched_at=null, months=[], total_kwh=null"
         )
         return
     assert _is_number(payload["fetched_at"])
     months = payload["months"]
-    assert isinstance(months, list) and len(months) == 12, "/history/year: zawsze 12 miesięcy"
+    assert isinstance(months, list) and len(months) == 12, "/history/year: always 12 months"
     for expected, item in enumerate(months, start=1):
         _keys(item, {"month", "kwh"}, "/history/year month")
-        assert item["month"] == expected, f"miesiące muszą być po kolei, jest {item['month']} zamiast {expected}"
+        assert item["month"] == expected, f"months must be in order, got {item['month']} instead of {expected}"
         if item["kwh"] is not None:
-            _kwh(item["kwh"], f"miesiąc {expected}")
+            _kwh(item["kwh"], f"month {expected}")
     _total_matches([m["kwh"] for m in months if m["kwh"] is not None], payload["total_kwh"], "/history/year")
 
 
@@ -139,16 +139,16 @@ def check_range(payload: Any) -> None:
         return
     if status == "loading":
         assert payload["fetched_at"] is None and payload["first_month"] is None, (
-            "/history/range: status loading wymaga fetched_at=null i first_month=null"
+            "/history/range: status loading requires fetched_at=null and first_month=null"
         )
         return
-    assert _is_number(payload["fetched_at"]), "/history/range: fetched_at musi być liczbą"
+    assert _is_number(payload["fetched_at"]), "/history/range: fetched_at must be a number"
     first = payload["first_month"]
     if first is not None:
         _keys(first, {"year", "month"}, "/history/range first_month")
         assert isinstance(first["year"], int) and not isinstance(first["year"], bool)
         assert isinstance(first["month"], int) and not isinstance(first["month"], bool)
-        assert 2000 <= first["year"] <= 2100 and 1 <= first["month"] <= 12, f"zły miesiąc: {first}"
+        assert 2000 <= first["year"] <= 2100 and 1 <= first["month"] <= 12, f"bad month: {first}"
 
 
 VALIDATORS = {
@@ -162,5 +162,5 @@ VALIDATORS = {
 
 
 def validate(path: str, payload: Any) -> None:
-    assert path in VALIDATORS, f"brak walidatora dla {path}"
+    assert path in VALIDATORS, f"no validator for {path}"
     VALIDATORS[path](payload)

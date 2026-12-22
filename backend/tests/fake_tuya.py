@@ -1,13 +1,14 @@
-"""Atrapa warstwy TuyaAPI do testów (docs/TUYA_API.md §5): login() i _api(akcja, dane)."""
+"""Fake of the TuyaAPI layer for tests (docs/TUYA_API.md §5): login() and _api(action, data)."""
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 
 class FakeTuyaApi:
     def __init__(self, responses: dict[str, Any] | None = None, *, login_error: Exception | None = None):
-        # akcja -> odpowiedź | wyjątek | lista takich (kolejne wywołania) | funkcja(dane)
+        # action -> response | exception | list of those (successive calls) | function(data)
         self.responses = dict(responses or {})
         self.login_error = login_error
         self.logins = 0

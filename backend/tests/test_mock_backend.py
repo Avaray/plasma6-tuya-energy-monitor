@@ -5,7 +5,6 @@ import urllib.request
 from datetime import date, datetime
 
 import pytest
-
 from contract import validate
 from mock_backend import ApiError, MockState, create_server
 
@@ -28,7 +27,7 @@ def make_state(**kwargs):
 
 def handle(state, path, **query):
     payload = state.handle(path, {k: [str(v)] for k, v in query.items()})
-    validate(path, payload)  # każda odpowiedź atrapy musi spełniać kontrakt z PLAN.md §3
+    validate(path, payload)  # every mock response must satisfy the contract in docs/PROJECT.md
     return payload
 
 
@@ -51,7 +50,7 @@ def test_live_shape_and_order():
 
 
 def test_live_default_n_and_capacity_limit():
-    state = make_state(buffer_minutes=1)  # 12 próbek
+    state = make_state(buffer_minutes=1)  # 12 samples
     assert len(handle(state, "/live")["samples"]) == 12
     assert len(handle(state, "/live", n=500)["samples"]) == 12
 
@@ -77,7 +76,7 @@ def test_offline_mode():
     assert handle(state, "/live")["samples"] == []
     h = handle(state, "/health")
     assert h["device_online"] is False and h["last_live_at"] is None and h["last_error"]
-    state.tick()  # offline: nic nie dopisuje
+    state.tick()  # offline: it appends nothing
     assert handle(state, "/live")["samples"] == []
 
 
@@ -99,13 +98,13 @@ def test_history_is_deterministic():
 
 def test_months_outside_device_lifetime_have_no_data():
     state = make_state()
-    for year, month in ((2026, 1), (2027, 1)):  # przed dodaniem urządzenia / przyszłość
+    for year, month in ((2026, 1), (2027, 1)):  # before the device was added / the future
         m = handle(state, "/history/month", year=year, month=month)
         assert m["status"] == "ok" and m["days"] == [] and m["total_kwh"] is None
 
 
 def test_some_days_are_missing_or_zero():
-    # w pełnym miesiącu zdarzają się dni bez danych (brak wpisu) i dni z 0 kWh
+    # a full month includes days with no data (no entry) and days with 0 kWh
     days = handle(make_state(since=date(2025, 1, 1)), "/history/year", year=2025)
     assert len(days["months"]) == 12
     state = make_state(since=date(2025, 1, 1))
@@ -118,7 +117,7 @@ def test_year_shape_and_nulls():
     y = handle(make_state(), "/history/year", year=2026)
     assert y["status"] == "ok" and [m["month"] for m in y["months"]] == list(range(1, 13))
     by_month = {m["month"]: m["kwh"] for m in y["months"]}
-    assert by_month[1] is None and by_month[2] is None  # przed since
+    assert by_month[1] is None and by_month[2] is None  # before since
     assert by_month[3] is not None and by_month[12] is not None
     assert y["total_kwh"] == round(sum(v for v in by_month.values() if v is not None), 2)
     empty = handle(make_state(), "/history/year", year=2027)
@@ -149,14 +148,14 @@ def test_loading_then_ok():
     assert handle(state, "/history/month", year=2026, month=11)["status"] == "loading"
     clock.t += 6
     assert handle(state, "/history/month", year=2026, month=11)["status"] == "ok"
-    # inny miesiąc ma własny licznik
+    # another month has its own counter
     assert handle(state, "/history/month", year=2026, month=10)["status"] == "loading"
 
 
 @pytest.mark.parametrize(
     "path, query, status",
     [
-        ("/nie-ma", {}, 404),
+        ("/no-such", {}, 404),
         ("/history/month", {"year": 2026}, 400),
         ("/history/month", {"year": 2026, "month": 13}, 400),
         ("/history/month", {"year": "x", "month": 1}, 400),
@@ -184,7 +183,7 @@ def test_http_roundtrip():
         assert exc.value.code == 400
         assert "month" in json.load(exc.value)["error"]
         with pytest.raises(urllib.error.HTTPError) as exc:
-            urllib.request.urlopen(f"{base}/nie-ma")
+            urllib.request.urlopen(f"{base}/no-such")
         assert exc.value.code == 404
     finally:
         server.shutdown()

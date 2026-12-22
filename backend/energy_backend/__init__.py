@@ -1,6 +1,6 @@
-"""Backend monitora zużycia energii (gniazdko LEDVANCE / Tuya).
+"""Backend for monitoring energy consumption (LEDVANCE / Tuya socket).
 
-Architektura i etapy: PLAN.md. Fakty o Tuya i jego API: docs/TUYA_API.md.
+Architecture and stages: docs/PROJECT.md. Facts about Tuya and its API: docs/TUYA_API.md.
 """
 
 __version__ = "0.0.1"

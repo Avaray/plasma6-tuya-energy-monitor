@@ -2,7 +2,6 @@ import threading
 import time
 
 import pytest
-
 from energy_backend.livebuffer import LiveBuffer
 from energy_backend.local import (
     LocalPoller,
@@ -38,7 +37,7 @@ class FakeDevice:
 
 
 class FakeStop:
-    """Atrapa Event: kończy pętlę po `limit` iteracjach i zapamiętuje odstępy."""
+    """Fake Event: ends the loop after `limit` iterations and remembers the delays."""
 
     def __init__(self, limit):
         self.limit, self.delays = limit, []
@@ -50,7 +49,7 @@ class FakeStop:
         self.delays.append(delay)
 
 
-# ---- parsowanie --------------------------------------------------------------
+# ---- parsing --------------------------------------------------------------
 
 
 def test_parse_dps_default_scales():
@@ -69,9 +68,9 @@ def test_parse_dps_custom_scales_and_int_keys():
         ({"19": 1, "20": 2}, "DP 18"),
         ({"18": 1, "20": 2}, "DP 19"),
         ({"18": 1, "19": 2}, "DP 20"),
-        ({"18": "x", "19": 1, "20": 2}, "nieliczbową"),
-        ({"18": True, "19": 1, "20": 2}, "nieliczbową"),
-        ({"18": 1, "19": -5, "20": 2}, "ujemną"),
+        ({"18": "x", "19": 1, "20": 2}, "non-numeric"),
+        ({"18": True, "19": 1, "20": 2}, "non-numeric"),
+        ({"18": 1, "19": -5, "20": 2}, "negative"),
     ],
 )
 def test_parse_dps_errors(dps, fragment):
@@ -82,11 +81,11 @@ def test_parse_dps_errors(dps, fragment):
 @pytest.mark.parametrize(
     "bad, fragment",
     [
-        (None, "Nieoczekiwana"),
-        ("tekst", "Nieoczekiwana"),
+        (None, "Unexpected"),
+        ("text", "Unexpected"),
         ({"Error": "Network Error: Unable to Connect", "Err": "901"}, "901"),
         ({"devId": "x"}, "dps"),
-        ({"dps": "nie-slownik"}, "dps"),
+        ({"dps": "not-a-dict"}, "dps"),
     ],
 )
 def test_extract_dps_errors(bad, fragment):
@@ -114,7 +113,7 @@ def test_poll_once_merges_partial_dps_updates():
     poller, buf = make_poller(lambda: None)
     device = FakeDevice([
         reply({"18": 146, "19": 265, "20": 2428}),
-        reply({"18": 102, "19": 219}),  # brak DP 20 w częściowym pakiecie
+        reply({"18": 102, "19": 219}),  # DP 20 missing in the partial packet
     ])
     first = poller.poll_once(device)
     second = poller.poll_once(device)
@@ -139,9 +138,9 @@ def test_run_reconnects_after_failures_and_recovers():
     devices = []
 
     def factory():
-        # 1. urządzenie: jeden dobry odczyt, potem błąd; 2.: błąd protokołu; 3.: działa
+        # 1st device: one good read, then an error; 2nd: protocol error; 3rd: works
         plan = [
-            [reply(), OSError("zerwane połączenie")],
+            [reply(), OSError("connection broken")],
             [{"Error": "Network Error: Unable to Connect", "Err": "901"}],
             [reply(), reply()],
         ][len(devices)]
@@ -152,9 +151,9 @@ def test_run_reconnects_after_failures_and_recovers():
     stop = FakeStop(limit=5)
     poller.run(stop)
 
-    # sukces (5 s), błąd 1 (10 s), błąd 2 (20 s), sukces (5 s), sukces (5 s)
+    # success (5 s), error 1 (10 s), error 2 (20 s), success (5 s), success (5 s)
     assert stop.delays == [5.0, 10.0, 20.0, 5.0, 5.0]
-    assert len(devices) == 3                      # nowe urządzenie po każdym błędzie
+    assert len(devices) == 3                      # a new device after each error
     assert devices[0].closed and devices[1].closed and devices[2].closed
     assert len(buf) == 3
     state = poller.status()
@@ -163,11 +162,11 @@ def test_run_reconnects_after_failures_and_recovers():
 
 
 def test_status_reports_error_while_offline():
-    poller, _ = make_poller(lambda: (_ for _ in ()).throw(ConnectionError("brak trasy")))
+    poller, _ = make_poller(lambda: (_ for _ in ()).throw(ConnectionError("no route")))
     poller.run(FakeStop(limit=2))
     state = poller.status()
     assert state["device_online"] is False
-    assert "brak trasy" in state["last_error"]
+    assert "no route" in state["last_error"]
     assert state["last_live_at"] is None
 
 
@@ -187,10 +186,10 @@ def test_real_thread_start_and_stop():
     assert len(buf) >= 3
     assert device.closed
     assert not any(t.name == "local-poller" and t.is_alive() for t in threading.enumerate())
-    poller.stop()  # ponowne zatrzymanie nic nie psuje
+    poller.stop()  # stopping again does no harm
 
 
-# ---- konfiguracja i fabryka --------------------------------------------------
+# ---- configuration and factory --------------------------------------------------
 
 
 def test_poller_from_config_requires_local_keys():
@@ -247,8 +246,8 @@ def test_probe_prints_raw_and_interpreted_values():
     code = probe(lambda: device, count=2, interval=0, out=lines.append, sleep=lambda s: None)
     text = "\n".join(lines)
     assert code == 0 and device.closed
-    assert "'19': 1250" in text and "moc 125.0 W" in text and "napięcie 230.8 V" in text
-    assert "nie da się zinterpretować" in text and "Scales" in text
+    assert "'19': 1250" in text and "power 125.0 W" in text and "voltage 230.8 V" in text
+    assert "interpret" in text and "Scales" in text
 
 
 def test_probe_fails_when_nothing_works():

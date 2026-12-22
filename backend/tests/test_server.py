@@ -5,21 +5,40 @@ import urllib.error
 import urllib.request
 
 import pytest
-
 from contract import validate
 from energy_backend.livebuffer import LiveBuffer, Sample
 from energy_backend.server import (
     Api,
     ApiError,
-    UnavailableHistory,
     host_allowed,
     int_param,
     make_server,
 )
 
 
+class UnavailableHistory:
+    """History source always returning status "error" (error-contract test)."""
+
+    def __init__(self, message="History is unavailable"):
+        self.message = message
+
+    def month(self, year, month):
+        return {"year": year, "month": month, "status": "error", "fetched_at": None,
+                "days": [], "total_kwh": None, "error": self.message}
+
+    def year(self, year):
+        return {"year": year, "status": "error", "fetched_at": None,
+                "months": [], "total_kwh": None, "error": self.message}
+
+    def total(self):
+        return {"status": "error", "fetched_at": None, "total_kwh": None, "error": self.message}
+
+    def data_range(self):
+        return {"status": "error", "fetched_at": None, "first_month": None, "error": self.message}
+
+
 class StubHistory:
-    """Zwraca poprawne odpowiedzi (kontrakt z PLAN.md §3) i zapamiętuje wywołania."""
+    """Returns valid responses (contract in docs/PROJECT.md) and remembers calls."""
 
     def __init__(self):
         self.calls = []
@@ -61,7 +80,7 @@ def call(api, path, **query):
     return payload
 
 
-# ---- trasowanie -------------------------------------------------------------
+# ---- routing -------------------------------------------------------------
 
 
 def test_live_reads_buffer():
@@ -69,7 +88,7 @@ def test_live_reads_buffer():
     live = call(api, "/live", n=5)
     assert [s["time"] for s in live["samples"]] == [25.0, 26.0, 27.0, 28.0, 29.0]
     assert live["interval_seconds"] == 5.0
-    assert len(call(api, "/live")["samples"]) == 24  # domyślnie 24
+    assert len(call(api, "/live")["samples"]) == 24  # 24 by default
 
 
 def test_live_empty_buffer_is_valid():
@@ -93,7 +112,7 @@ def test_history_is_delegated_with_parsed_params():
 @pytest.mark.parametrize(
     "path, query, status",
     [
-        ("/nie-ma", {}, 404),
+        ("/no-such", {}, 404),
         ("/live", {"n": 0}, 400),
         ("/live", {"n": "abc"}, 400),
         ("/history/month", {"year": 2026}, 400),
@@ -108,8 +127,8 @@ def test_api_errors(path, query, status):
 
 
 def test_unavailable_history_matches_contract():
-    api = make_api(UnavailableHistory("brak chmury"))
-    assert call(api, "/history/month", year=2026, month=1)["error"] == "brak chmury"
+    api = make_api(UnavailableHistory("no cloud"))
+    assert call(api, "/history/month", year=2026, month=1)["error"] == "no cloud"
     assert call(api, "/history/year", year=2026)["status"] == "error"
     assert call(api, "/history/total")["status"] == "error"
     assert call(api, "/history/range")["status"] == "error"
@@ -122,7 +141,7 @@ def test_int_param_default_and_bounds():
         int_param({}, "n", lo=1, hi=9)
 
 
-# ---- nagłówek Host ----------------------------------------------------------
+# ---- Host header ----------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -182,7 +201,7 @@ def test_http_roundtrip(server):
     assert exc.value.code == 400
     assert "month" in json.load(exc.value)["error"]
     with pytest.raises(urllib.error.HTTPError) as exc:
-        urllib.request.urlopen(f"{base}/nie-ma")
+        urllib.request.urlopen(f"{base}/no-such")
     assert exc.value.code == 404
 
 
@@ -196,7 +215,7 @@ def test_foreign_host_header_is_rejected(server):
 def test_unexpected_exception_gives_500_and_server_survives():
     class Broken(StubHistory):
         def total(self):
-            raise RuntimeError("awaria")
+            raise RuntimeError("failure")
 
     api = make_api(Broken())
     srv = make_server(api.handle, port=0, quiet=True)
@@ -204,7 +223,7 @@ def test_unexpected_exception_gives_500_and_server_survives():
     try:
         port = srv.server_address[1]
         status, body = raw_get(srv, "/history/total", f"127.0.0.1:{port}")
-        assert status == 500 and body == {"error": "Błąd wewnętrzny backendu"}
+        assert status == 500 and body == {"error": "Internal backend error"}
         assert raw_get(srv, "/health", f"127.0.0.1:{port}")[0] == 200
     finally:
         srv.shutdown()
@@ -215,3 +234,141 @@ def test_unexpected_exception_gives_500_and_server_survives():
 def test_non_local_host_is_refused(host):
     with pytest.raises(ValueError):
         make_server(make_api().handle, host=host, port=0)
+
+
+# ---- POST: config, password, restart ------------------------------------
+
+
+class StubSettings:
+    def __init__(self):
+        self.config_updates = []
+        self.passwords = []
+        self.restarts = 0
+        self.info = {"ip": "192.168.0.50", "username": "me@example.com"}
+
+    def update_config(self, values):
+        self.config_updates.append(values)
+        self.info.update(values)
+        return dict(values)
+
+    def set_password(self, username, password):
+        self.passwords.append((username, password))
+
+    def restart(self):
+        self.restarts += 1
+
+
+def make_api_with_settings():
+    stub = StubSettings()
+    buf = LiveBuffer(5)
+    api = Api(buf, 5.0, StubHistory(), health, config_info=lambda: dict(stub.info),
+              config_update=stub.update_config, password_set=stub.set_password,
+              restart=stub.restart)
+    return api, stub
+
+
+def test_post_config_updates_and_reports_restart_required():
+    api, stub = make_api_with_settings()
+    payload = api.handle("/config", {}, method="POST",
+                         body={"ip": "192.168.1.77", "username": "nowy@example.com"})
+    assert payload["status"] == "ok" and payload["restart_required"] is True
+    assert payload["ip"] == "192.168.1.77" and payload["username"] == "nowy@example.com"
+    assert stub.config_updates == [{"ip": "192.168.1.77", "username": "nowy@example.com"}]
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"ip": ""}, {"ip": "not-an-ip"}, {"ip": 123}, {"username": ""},
+    {"username": "no-at"}, {"username": "a b@example.com"}, {"foo": "bar"},
+])
+def test_post_config_rejects_invalid_bodies(body):
+    api, stub = make_api_with_settings()
+    with pytest.raises(ApiError) as exc:
+        api.handle("/config", {}, method="POST", body=body)
+    assert exc.value.status == 400
+    assert stub.config_updates == []
+
+
+def test_get_config_returns_public_info_without_secrets():
+    api, _stub = make_api_with_settings()
+    payload = api.handle("/config", {})
+    assert payload == {"ip": "192.168.0.50", "username": "me@example.com"}
+    assert "local_key" not in payload
+
+
+def test_post_password_stores_without_echoing_secret():
+    api, stub = make_api_with_settings()
+    payload = api.handle("/password", {}, method="POST",
+                         body={"username": "me@example.com", "password": "secret"})
+    assert payload == {"status": "ok"}
+    assert stub.passwords == [("me@example.com", "secret")]
+    assert "secret" not in json.dumps(payload)
+
+
+@pytest.mark.parametrize("body", [{}, {"password": ""}, {"password": 123}])
+def test_post_password_rejects_invalid_bodies(body):
+    api, stub = make_api_with_settings()
+    with pytest.raises(ApiError) as exc:
+        api.handle("/password", {}, method="POST", body=body)
+    assert exc.value.status == 400
+    assert stub.passwords == []
+
+
+def test_post_restart_calls_hook():
+    api, stub = make_api_with_settings()
+    assert api.handle("/restart", {}, method="POST") == {"status": "restarting"}
+    assert stub.restarts == 1
+
+
+def test_settings_endpoints_unavailable_without_callbacks():
+    api = make_api()
+    for path, body in (("/config", {"ip": "192.168.0.1"}), ("/password", {"password": "x"}),
+                       ("/restart", None)):
+        with pytest.raises(ApiError) as exc:
+            api.handle(path, {}, method="POST", body=body)
+        assert exc.value.status == 503
+    with pytest.raises(ApiError) as exc:
+        api.handle("/config", {})
+    assert exc.value.status == 503
+
+
+def test_post_unknown_path_and_get_on_post_path():
+    api, _stub = make_api_with_settings()
+    with pytest.raises(ApiError) as exc:
+        api.handle("/no-such", {}, method="POST", body={})
+    assert exc.value.status == 404
+    with pytest.raises(ApiError) as exc:
+        api.handle("/password", {})
+    assert exc.value.status == 404
+
+
+def test_http_post_roundtrip_and_foreign_host_rejected():
+    api, stub = make_api_with_settings()
+    srv = make_server(api.handle, port=0, quiet=True)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = srv.server_address[1]
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("POST", "/config", body=json.dumps({"ip": "10.0.0.9"}),
+                     headers={"Content-Type": "application/json", "Host": "127.0.0.1"})
+        resp = conn.getresponse()
+        assert resp.status == 200 and json.loads(resp.read())["ip"] == "10.0.0.9"
+        conn.close()
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("POST", "/config", body=json.dumps({"ip": "10.0.0.10"}),
+                     headers={"Content-Type": "application/json", "Host": "evil.example"})
+        resp = conn.getresponse()
+        assert resp.status == 403
+        resp.read()
+        conn.close()
+        assert stub.config_updates == [{"ip": "10.0.0.9"}]  # a foreign Host never reached the handler
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("POST", "/config", body="{not json",
+                     headers={"Content-Type": "application/json", "Host": "127.0.0.1"})
+        resp = conn.getresponse()
+        assert resp.status == 400
+        resp.read()
+        conn.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()

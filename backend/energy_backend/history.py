@@ -1,18 +1,18 @@
-"""Historia zużycia: cache + kolejka pobierania z chmury (PLAN.md, etap 1).
+"""Consumption history: cache + cloud fetch queue (docs/PROJECT.md).
 
-`HistoryService` implementuje `HistoryProvider` (server.py): odpowiada na
-zapytania z widgetu natychmiast, z cache (store.py), a brakujące lub nieświeże
-dane pobiera w tle przez wymienny `Fetcher` (docelowo cloud.py).
+`HistoryService` implements `HistoryProvider` (server.py): it answers
+widget queries immediately, from the cache (store.py), and fetches missing or
+stale data in the background through a replaceable `Fetcher` (cloud.py).
 
-Zasady:
-- dane świeże: odpowiedź z cache (status "ok"),
-- dane nieświeże: odpowiedź z cache od razu i odświeżenie w tle,
-- dane nigdy nie pobrane: status "loading" i pobranie w tle; gdy pobranie się nie
-  udało, status "error" z komunikatem (kolejna próba najwcześniej po
-  `error_retry_seconds`, żeby widget odpytujący co kilka sekund nie zasypywał chmury),
-- jedno zapytanie naraz i pauza `request_pause` między zapytaniami; po błędzie
-  limitu (docs/TUYA_API.md §9) cała kolejka czeka `rate_limit_backoff`, a zapytanie
-  jest ponawiane samo.
+Rules:
+- fresh data: reply from the cache (status "ok"),
+- stale data: reply from the cache right away and refresh in the background,
+- data never fetched: status "loading" and fetch in the background; when the fetch
+  failed, status "error" with a message (the next attempt at the earliest after
+  `error_retry_seconds`, so the widget polling every few seconds does not flood the cloud),
+- one query at a time and a `request_pause` pause between queries; after a
+  limit error (docs/TUYA_API.md §9) the whole queue waits `rate_limit_backoff`, and the query
+  is retried automatically.
 """
 
 from __future__ import annotations
@@ -20,27 +20,27 @@ from __future__ import annotations
 import logging
 import queue
 import threading
-import time
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Protocol
 
 from .store import Freshness, Store
 
 log = logging.getLogger(__name__)
 
-Key = tuple  # ("month", rok, miesiąc) | ("year", rok) | ("total",)
+Key = tuple  # ("month", year, month) | ("year", year) | ("total",)
 
 
 class FetchError(Exception):
-    """Pobranie z chmury się nie udało; komunikat jest widoczny dla użytkownika."""
+    """Fetching from the cloud failed; the message is visible to the user."""
 
 
 class RateLimitedError(FetchError):
-    """Chmura odrzuciła zapytanie z powodu limitu (docs/TUYA_API.md §9)."""
+    """The cloud rejected the query because of the limit (docs/TUYA_API.md §9)."""
 
 
 class Fetcher(Protocol):
-    """Źródło danych historycznych (chmura Tuya)."""
+    """Source of historical data (Tuya cloud)."""
 
     def fetch_month_days(self, year: int, month: int) -> Mapping[date, float]: ...
 
@@ -66,8 +66,8 @@ class HistoryService:
         self.request_pause = request_pause
         self.rate_limit_backoff = rate_limit_backoff
         self.error_retry_seconds = error_retry_seconds
-        self.earliest_year = earliest_year  # dalej wstecz nie szukamy początku danych
-        self.clock = clock or store.clock  # ten sam zegar co w cache, żeby świeżość była spójna
+        self.earliest_year = earliest_year  # we do not look further back for the start of the data
+        self.clock = clock or store.clock  # the same clock as in the cache, so freshness is consistent
 
         self._queue: queue.Queue[Key] = queue.Queue()
         self._lock = threading.Lock()
@@ -75,13 +75,13 @@ class HistoryService:
         self._errors: dict[Key, tuple[str, float]] = {}
         self._last_sync_at: float | None = None
         self._last_error: str | None = None
-        # tylko wątek roboczy (albo test wywołujący process_one):
+        # worker thread only (or a test calling process_one):
         self._last_request_at: float | None = None
         self._blocked_until = 0.0
         self._stop: threading.Event | None = None
         self._thread: threading.Thread | None = None
 
-    # ---- odpowiedzi dla serwera -----------------------------------------------
+    # ---- replies for the server -----------------------------------------------
 
     def month(self, year: int, month: int) -> dict[str, Any]:
         key: Key = ("month", year, month)
@@ -119,13 +119,13 @@ class HistoryService:
         )
 
     def data_range(self) -> dict[str, Any]:
-        """Pierwszy miesiąc z danymi (do ograniczenia nawigacji w widgecie).
+        """First month with data (to limit navigation in the widget).
 
-        Ustalany z widoków rocznych (cache), od bieżącego roku wstecz: rok, w którym dane
-        zaczynają się później niż w styczniu, kończy poszukiwania; rok zaczynający się
-        w styczniu każe sprawdzić poprzedni. Gdy bieżący rok jest pusty, sprawdzamy jeszcze
-        poprzedni (początek stycznia). Typowo wystarczy jedno–dwa zapytania do chmury,
-        a wynik jest potem w cache.
+        Determined from the yearly views (cache), backwards from the current year: a year in which data
+        starts later than in January ends the search; a year starting
+        in January means checking the previous one. When the current year is empty, we also check
+        the previous one (start of January). Typically one or two cloud queries suffice,
+        and the result is then in the cache.
         """
         current = datetime.fromtimestamp(self.clock(), self.store.tz).year
         earliest: tuple[int, int] | None = None
@@ -154,7 +154,7 @@ class HistoryService:
         }
 
     def status(self) -> dict[str, Any]:
-        """Stan do /health: ostatnia udana synchronizacja, ostatni błąd i liczba zadań."""
+        """Status for /health: last successful sync, last error and number of jobs."""
         with self._lock:
             return {
                 "last_cloud_sync_at": self._last_sync_at,
@@ -174,7 +174,7 @@ class HistoryService:
         if state is Freshness.FRESH:
             return ok()
         if state is Freshness.STALE:
-            self._schedule(key)  # odświeżenie w tle, a stare dane oddajemy od razu
+            self._schedule(key)  # refresh in the background, and return the old data right away
             return ok()
         with self._lock:
             pending = key in self._pending
@@ -187,7 +187,7 @@ class HistoryService:
         return loading()
 
     def _recent_error(self, key: Key) -> str | None:
-        """Komunikat ostatniego błędu tego zapytania, jeśli jest jeszcze świeży. Pod blokadą."""
+        """Message of this query's last error, if still fresh. Under the lock."""
         entry = self._errors.get(key)
         if entry is not None and self.clock() - entry[1] < self.error_retry_seconds:
             return entry[0]
@@ -200,10 +200,10 @@ class HistoryService:
             self._pending.add(key)
         self._queue.put(key)
 
-    # ---- składanie odpowiedzi "ok" ------------------------------------------------
+    # ---- assembling "ok" replies ------------------------------------------------
 
     def _stamp(self, fetched_at: float | None) -> float:
-        # okres z przyszłości nie ma czego pobierać, więc nie ma też czasu pobrania
+        # a period in the future has nothing to fetch, so there is no fetch time either
         return round(self.clock() if fetched_at is None else fetched_at, 3)
 
     def _month_ok(self, year: int, month: int) -> dict[str, Any]:
@@ -235,7 +235,7 @@ class HistoryService:
             "total_kwh": round(saved[0], 2) if saved else 0.0,
         }
 
-    # ---- kolejka pobierania -------------------------------------------------------
+    # ---- fetch queue -------------------------------------------------------
 
     def _throttle_delay(self) -> float:
         now = self.clock()
@@ -250,10 +250,10 @@ class HistoryService:
         timeout: float = 0.0,
         wait: Callable[[float], Any] | None = None,
     ) -> bool:
-        """Wykonuje jedno zadanie z kolejki. Zwraca False, gdy nic nie zrobiono.
+        """Executes one job from the queue. Returns False when nothing was done.
 
-        `wait(opóźnienie)` realizuje pauzę (np. Event.wait); jeśli zwróci prawdę,
-        trzeba przerwać (zatrzymanie usługi), a zadanie wraca do kolejki.
+        `wait(delay)` implements the pause (e.g. Event.wait); if it returns truthy,
+        abort (service shutting down) and the job goes back to the queue.
         """
         try:
             key = self._queue.get(timeout=timeout) if timeout > 0 else self._queue.get_nowait()
@@ -285,14 +285,14 @@ class HistoryService:
             requeue = True
             self._blocked_until = self.clock() + self.rate_limit_backoff
             with self._lock:
-                self._last_error = f"Limit zapytań do chmury: ponowię za {self.rate_limit_backoff:g} s"
-            log.warning("Limit zapytań do chmury (%s); ponawiam za %g s", exc, self.rate_limit_backoff)
-        except Exception as exc:  # FetchError, błędy sieci i StoreError przy błędnych danych
+                self._last_error = f"Cloud query limit: retrying in {self.rate_limit_backoff:g} s"
+            log.warning("Cloud query limit (%s); retrying in %g s", exc, self.rate_limit_backoff)
+        except Exception as exc:  # FetchError, network errors and StoreError on bad data
             message = str(exc) or exc.__class__.__name__
             with self._lock:
                 self._errors[key] = (message, self.clock())
                 self._last_error = message
-            log.warning("Nie udało się pobrać %s: %s", key, message)
+            log.warning("Failed to fetch %s: %s", key, message)
         finally:
             if requeue:
                 self._queue.put(key)
@@ -301,7 +301,7 @@ class HistoryService:
                     self._pending.discard(key)
 
     def run(self, stop: Any) -> None:
-        """Pętla wątku roboczego; `stop` to threading.Event."""
+        """Worker thread loop; `stop` is a threading.Event."""
         while not stop.is_set():
             self.process_one(timeout=0.5, wait=stop.wait)
 

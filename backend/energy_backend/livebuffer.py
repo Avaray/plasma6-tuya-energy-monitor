@@ -1,11 +1,11 @@
-"""Bufor kołowy ostatnich odczytów na żywo (PLAN.md, etap 2).
+"""Circular buffer of recent live readings (docs/PROJECT.md).
 
-Czysta logika bez zależności od sieci i od gniazdka: moduł `local` będzie
-dopisywał tu kolejne próbki, a serwer HTTP czytał je dla endpointu /live.
-Bufor jest bezpieczny wątkowo (zapis i odczyt z różnych wątków).
+Pure logic with no network or socket dependencies: the `local` module will
+append further samples here, and the HTTP server will read them for the /live
+endpoint. The buffer is thread-safe (writes and reads from different threads).
 
-Próbki zwracane są od najstarszej do najnowszej, czyli w kolejności, w jakiej
-wykres rysuje się od lewej do prawej.
+Samples are returned from oldest to newest, i.e. in the order the chart is
+drawn from left to right.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass
 
 @dataclass(frozen=True, slots=True)
 class Sample:
-    """Jeden odczyt z gniazdka. `time` to sekundy Unix."""
+    """One reading from the socket. `time` is Unix seconds."""
 
     time: float
     power_w: float
@@ -30,19 +30,19 @@ class Sample:
 
 
 class LiveBuffer:
-    """Ostatnie `capacity` próbek; najstarsze są wypierane automatycznie."""
+    """The last `capacity` samples; the oldest are evicted automatically."""
 
     def __init__(self, capacity: int):
         if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
-            raise ValueError("capacity musi być liczbą całkowitą >= 1")
+            raise ValueError("capacity must be an integer >= 1")
         self._items: deque[Sample] = deque(maxlen=capacity)
         self._lock = threading.Lock()
 
     @classmethod
-    def for_window(cls, minutes: float, interval_seconds: float) -> "LiveBuffer":
-        """Bufor mieszczący `minutes` minut próbek zbieranych co `interval_seconds`."""
+    def for_window(cls, minutes: float, interval_seconds: float) -> LiveBuffer:
+        """Buffer holding `minutes` minutes of samples collected every `interval_seconds`."""
         if minutes <= 0 or interval_seconds <= 0:
-            raise ValueError("minutes i interval_seconds muszą być dodatnie")
+            raise ValueError("minutes and interval_seconds must be positive")
         return cls(max(1, math.ceil(minutes * 60 / interval_seconds)))
 
     @property
@@ -54,7 +54,7 @@ class LiveBuffer:
             self._items.append(sample)
 
     def last(self, n: int | None = None) -> list[Sample]:
-        """Ostatnie `n` próbek (od najstarszej); bez `n` wszystkie."""
+        """The last `n` samples (from the oldest); with no `n`, all of them."""
         with self._lock:
             items = list(self._items)
         if n is None:

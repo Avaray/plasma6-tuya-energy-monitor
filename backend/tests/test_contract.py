@@ -1,9 +1,8 @@
-"""Sprawdza, że walidatory kontraktu naprawdę wychwytują błędy (nie są puste)."""
+"""Checks that the contract validators really catch errors (are not empty)."""
 
 import copy
 
 import pytest
-
 from contract import validate
 
 GOOD = {
@@ -43,13 +42,13 @@ def test_loading_and_error_variants_pass():
                                "months": [], "total_kwh": None})
     validate("/history/total", {"status": "loading", "fetched_at": None, "total_kwh": None})
     validate("/history/range", {"status": "loading", "fetched_at": None, "first_month": None})
-    validate("/history/range", {"status": "ok", "fetched_at": 1.0, "first_month": None})   # brak danych
+    validate("/history/range", {"status": "ok", "fetched_at": 1.0, "first_month": None})   # no data
     validate("/history/range", {"status": "error", "fetched_at": None, "first_month": None, "error": "x"})
 
 
 BAD = [
     broken("/health", lambda p: p.pop("last_error")),
-    broken("/health", lambda p: p.update(device_online="tak")),
+    broken("/health", lambda p: p.update(device_online="yes")),
     broken("/live", lambda p: p["samples"].reverse()),
     broken("/live", lambda p: p["samples"][0].update(power_w=-1)),
     broken("/live", lambda p: p["samples"][0].pop("current_a")),
@@ -85,4 +84,4 @@ def test_bad_payloads_are_rejected(path, payload):
 
 def test_unknown_path_is_rejected():
     with pytest.raises(AssertionError):
-        validate("/nie-ma", {})
+        validate("/no-such", {})

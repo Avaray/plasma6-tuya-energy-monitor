@@ -1,4 +1,4 @@
-"""Test dymny: wszystkie moduły szkieletu da się zaimportować."""
+"""Smoke test: all skeleton modules can be imported."""
 
 import importlib
 

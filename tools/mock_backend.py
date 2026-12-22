@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Atrapa backendu do pracy nad widgetem (PLAN.md, etap 3).
+"""Mock backend for working on the widget (docs/PROJECT.md).
 
-Serwuje na 127.0.0.1 przykładowe dane w formacie z PLAN.md §3
-("Format odpowiedzi"), bez Tuya, bez gniazdka i bez limitów logowań.
+Serves sample data on 127.0.0.1 in the format from docs/PROJECT.md
+("HTTP API"), without Tuya, without a socket and without login limits.
 
-Dane:
-- /live: sygnał mocy generowany na bieżąco (fale + okresowe skoki), bufor
-  wypełniony od razu, więc wykres ma pełną historię od startu,
-- /history/*: deterministyczne wartości dzienne (ten sam dzień zawsze daje ten
-  sam wynik), z celowo brakującymi dniami i dniami z 0 kWh.
+Data:
+- /live: a power signal generated on the fly (waves + periodic bursts), with
+  the buffer prefilled right away so the chart has the full history from the start,
+- /history/*: deterministic daily values (the same day always gives the same
+  result), with deliberately missing days and days with 0 kWh.
 
-Użycie:
+Usage:
     python tools/mock_backend.py
     python tools/mock_backend.py --interval 2 --loading-delay 3
     python tools/mock_backend.py --offline
@@ -24,17 +24,19 @@ import random
 import sys
 import threading
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
-from energy_backend.livebuffer import LiveBuffer, Sample  # noqa: E402
-from energy_backend.server import ApiError, int_param, make_server  # noqa: E402
+from energy_backend.livebuffer import LiveBuffer, Sample
+from energy_backend.server import ApiError, int_param, make_server
+
 
 class MockState:
-    """Stan atrapy; `handle()` zwraca gotowe odpowiedzi bez udziału HTTP."""
+    """Mock state; `handle()` returns ready responses without involving HTTP."""
 
     def __init__(
         self,
@@ -58,12 +60,12 @@ class MockState:
         if not offline:
             self.prefill()
 
-    # ---- dane na żywo -------------------------------------------------
+    # ---- live data -------------------------------------------------
 
     @staticmethod
     def power_at(t: float) -> float:
         base = 280 + 220 * math.sin(2 * math.pi * t / 240) + 90 * math.sin(2 * math.pi * t / 37)
-        burst = 1300 if (t % 110) < 25 else 0  # np. czajnik co ~2 minuty
+        burst = 1300 if (t % 110) < 25 else 0  # e.g. a kettle every ~2 minutes
         noise = random.Random(int(t)).uniform(-25, 25)
         return max(0.0, base + burst + noise)
 
@@ -86,24 +88,24 @@ class MockState:
         if not self.offline:
             self.buffer.append(self.make_sample(self.clock()))
 
-    # ---- dane historyczne ---------------------------------------------
+    # ---- historical data ---------------------------------------------
 
     def _today(self) -> date:
         return datetime.fromtimestamp(self.clock()).date()
 
     def daily_kwh(self, day: date) -> float | None:
-        """kWh danego dnia albo None, gdy brak danych."""
+        """kWh for the given day, or None when there is no data."""
         today = self._today()
         if day < self.since or day > today:
             return None
         rng = random.Random(day.toordinal() * 7919 + 17)
         roll = rng.random()
         if roll < 0.04:
-            return None  # dzień bez danych (to nie to samo co zero)
+            return None  # a day with no data (not the same as zero)
         if roll < 0.07:
             return 0.0
         value = rng.uniform(0.8, 6.5) * (1.15 if day.weekday() >= 5 else 1.0)
-        if day == today:  # dzień w toku: tylko część dobowego zużycia
+        if day == today:  # day in progress: only part of the daily usage
             now = datetime.fromtimestamp(self.clock())
             value *= (now.hour * 60 + now.minute) / 1440
         return round(value, 2)
@@ -126,7 +128,7 @@ class MockState:
             first = self._first_seen.setdefault(key, now)
         return now - first < self.loading_delay
 
-    # ---- odpowiedzi endpointów ----------------------------------------
+    # ---- endpoint responses ----------------------------------------
 
     def health(self) -> dict[str, Any]:
         latest = self.buffer.latest()
@@ -135,7 +137,7 @@ class MockState:
             "device_online": not self.offline,
             "last_live_at": latest.time if latest else None,
             "last_cloud_sync_at": round(self.started_at, 3),
-            "last_error": "Brak połączenia z gniazdkiem (symulacja)" if self.offline else None,
+            "last_error": "No connection to the socket (simulated)" if self.offline else None,
         }
 
     def live(self, query: dict[str, list[str]]) -> dict[str, Any]:
@@ -195,7 +197,10 @@ class MockState:
             "first_month": {"year": self.since.year, "month": self.since.month},
         }
 
-    def handle(self, path: str, query: dict[str, list[str]]) -> dict[str, Any]:
+    def handle(self, path: str, query: dict[str, list[str]], *, method: str = "GET",
+               body: Any = None) -> dict[str, Any]:
+        if method != "GET":
+            raise ApiError(405, "Mock serves only GET")
         routes = {
             "/health": lambda: self.health(),
             "/live": lambda: self.live(query),
@@ -205,14 +210,14 @@ class MockState:
             "/history/range": lambda: self.history_range(),
         }
         if path not in routes:
-            raise ApiError(404, f"Nieznany endpoint: {path}")
+            raise ApiError(404, f"Unknown endpoint: {path}")
         return routes[path]()
 
 
 def create_server(
     state: MockState, host: str = "127.0.0.1", port: int = 8787, quiet: bool = False
 ) -> ThreadingHTTPServer:
-    """Warstwa HTTP jest wspólna z prawdziwym backendem (energy_backend.server)."""
+    """The HTTP layer is shared with the real backend (energy_backend.server)."""
     return make_server(state.handle, host, port, quiet=quiet)
 
 
@@ -227,15 +232,15 @@ def start_sampler(state: MockState, stop: threading.Event) -> threading.Thread:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Atrapa backendu monitora energii.")
+    parser = argparse.ArgumentParser(description="Mock energy-monitor backend.")
     parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--interval", type=float, default=5.0, help="odstęp próbek na żywo (s)")
+    parser.add_argument("--interval", type=float, default=5.0, help="live sample interval (s)")
     parser.add_argument("--buffer-minutes", type=float, default=15.0)
-    parser.add_argument("--since", type=date.fromisoformat, help="data dodania urządzenia (RRRR-MM-DD)")
+    parser.add_argument("--since", type=date.fromisoformat, help="device added date (YYYY-MM-DD)")
     parser.add_argument("--loading-delay", type=float, default=0.0,
-                        help="przez tyle sekund pierwsze zapytanie o okres zwraca status 'loading'")
-    parser.add_argument("--offline", action="store_true", help="symuluj niedostępne gniazdko")
-    parser.add_argument("--quiet", action="store_true", help="nie loguj zapytań")
+                        help="for this many seconds the first query for a period returns status 'loading'")
+    parser.add_argument("--offline", action="store_true", help="simulate an unavailable socket")
+    parser.add_argument("--quiet", action="store_true", help="do not log requests")
     args = parser.parse_args(argv)
 
     state = MockState(
@@ -250,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     start_sampler(state, stop)
 
     base = f"http://127.0.0.1:{server.server_address[1]}"
-    print(f"Mock backend działa: {base}  (Ctrl+C zatrzymuje)")
+    print(f"Mock backend running: {base}  (Ctrl+C to stop)")
     print(f"  curl '{base}/health'")
     print(f"  curl '{base}/live?n=5'")
     print(f"  curl '{base}/history/month?year={date.today().year}&month={date.today().month}'")

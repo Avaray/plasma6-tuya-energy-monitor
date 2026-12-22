@@ -3,9 +3,7 @@ import types
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-
 from contract import validate
-from energy_backend import cloud
 from energy_backend.cloud import CloudFetcher, classify_error, probe, tuya_api_factory
 from energy_backend.config import ConfigError
 from energy_backend.history import FetchError, HistoryService, RateLimitedError
@@ -23,7 +21,7 @@ def fetcher_for(api, **kwargs):
     return CloudFetcher(factory_for(api), "dev123", **kwargs)
 
 
-# ---- suma całkowita ----------------------------------------------------------------
+# ---- total ----------------------------------------------------------------
 
 
 def test_total_request_and_parsing():
@@ -39,7 +37,7 @@ def test_total_rejects_bad_payloads(payload):
         fetcher_for(FakeTuyaApi({TOTAL: payload})).fetch_total()
 
 
-# ---- dni miesiąca ------------------------------------------------------------------
+# ---- month days ------------------------------------------------------------------
 
 
 def test_month_days_request_for_a_past_month_covers_the_whole_month():
@@ -87,14 +85,14 @@ def test_days_from_other_months_are_ignored():
 @pytest.mark.parametrize(
     "payload",
     [
-        {"total": "1"},                                              # brak list
-        {"days": ["11-01"], "total": "1"},                           # brak values
-        {"days": ["11-01"], "values": []},                           # różne długości
-        {"days": ["1101"], "values": ["1"]},                         # zły format dnia
-        {"days": ["11-31"], "values": ["1"]},                        # nieistniejący dzień
-        {"days": ["11-01"], "values": ["x"]},                        # nie liczba
-        {"days": ["11-01"], "values": ["-2"]},                       # ujemna energia
-        {"days": "11-01", "values": ["1"]},                          # zły typ
+        {"total": "1"},                                              # missing lists
+        {"days": ["11-01"], "total": "1"},                           # missing values
+        {"days": ["11-01"], "values": []},                           # different lengths
+        {"days": ["1101"], "values": ["1"]},                         # bad day format
+        {"days": ["11-31"], "values": ["1"]},                        # non-existent day
+        {"days": ["11-01"], "values": ["x"]},                        # not a number
+        {"days": ["11-01"], "values": ["-2"]},                       # negative energy
+        {"days": "11-01", "values": ["1"]},                          # wrong type
     ],
 )
 def test_month_days_reject_bad_payloads(payload):
@@ -102,7 +100,7 @@ def test_month_days_reject_bad_payloads(payload):
         fetcher_for(FakeTuyaApi({DAYS: payload})).fetch_month_days(2026, 11)
 
 
-# ---- miesiące roku ---------------------------------------------------------------------
+# ---- year months ---------------------------------------------------------------------
 
 
 def test_year_request_parameters():
@@ -136,14 +134,14 @@ def test_positive_month_before_min_still_counts_and_other_years_are_ignored():
 
 @pytest.mark.parametrize(
     "payload",
-    [{"min": "202601"}, {"result": "nie-slownik"}, {"result": {"2026-01": "1"}}, {"result": {"202601": "abc"}}],
+    [{"min": "202601"}, {"result": "not-a-dict"}, {"result": {"2026-01": "1"}}, {"result": {"202601": "abc"}}],
 )
 def test_year_rejects_bad_payloads(payload):
     with pytest.raises(FetchError):
         fetcher_for(FakeTuyaApi({MONTHS: payload})).fetch_year_months(2026)
 
 
-# ---- logowanie i błędy -----------------------------------------------------------------
+# ---- login and errors -----------------------------------------------------------------
 
 
 def test_logs_in_once_for_many_requests():
@@ -156,11 +154,11 @@ def test_logs_in_once_for_many_requests():
 
 
 def test_failed_login_is_retried_on_the_next_request():
-    failing = FakeTuyaApi(login_error=RuntimeError("zły adres e-mail lub hasło"))
+    failing = FakeTuyaApi(login_error=RuntimeError("bad email address or password"))
     working = FakeTuyaApi({TOTAL: {"total": "2"}})
     apis = [failing, working]
     fetcher = CloudFetcher(lambda: apis.pop(0), "dev123", today=lambda: TODAY)
-    with pytest.raises(FetchError, match="Logowanie do chmury nie powiodło się: zły adres"):
+    with pytest.raises(FetchError, match="Cloud login failed: bad email"):
         fetcher.fetch_total()
     assert fetcher.fetch_total() == 2.0
     assert working.logins == 1
@@ -180,7 +178,7 @@ def test_rate_limit_during_login_is_recognised():
         ("API_NOT_FOUND", FetchError, "docs/TUYA_API.md §12"),
         ("ILLEGAL_ACCESS", FetchError, "docs/TUYA_API.md §12"),
         ("USER_PASSWD_WRONG", FetchError, "set-password"),
-        ("coś innego", FetchError, "coś innego"),
+        ("something else", FetchError, "something else"),
     ],
 )
 def test_classify_error(text, expected, fragment):
@@ -211,8 +209,8 @@ def test_exception_from_api_call_is_classified():
     api = FakeTuyaApi({TOTAL: RuntimeError("REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER")})
     with pytest.raises(RateLimitedError, match=TOTAL):
         fetcher_for(api).fetch_total()
-    api = FakeTuyaApi({TOTAL: ConnectionError("brak sieci")})
-    with pytest.raises(FetchError, match="brak sieci") as info:
+    api = FakeTuyaApi({TOTAL: ConnectionError("no network")})
+    with pytest.raises(FetchError, match="no network") as info:
         fetcher_for(api).fetch_total()
     assert type(info.value) is FetchError
 
@@ -221,9 +219,9 @@ def test_exception_from_api_call_is_classified():
     "payload, expected",
     [
         ({"success": False, "errorCode": "REQUEST_TOO_FREQUENTLY", "errorMsg": "x"}, RateLimitedError),
-        ({"errorCode": "API_NOT_FOUND", "errorMsg": "brak"}, FetchError),
+        ({"errorCode": "API_NOT_FOUND", "errorMsg": "missing"}, FetchError),
         ({"success": False}, FetchError),
-        ("tekst", FetchError),
+        ("text", FetchError),
         (None, FetchError),
     ],
 )
@@ -240,12 +238,12 @@ def test_on_response_hook_sees_raw_replies():
     assert seen == [(TOTAL, {"total": "1"})]
 
 
-# ---- fabryka TuyaAPI -------------------------------------------------------------------
+# ---- TuyaAPI factory -------------------------------------------------------------------
 
 
 def test_factory_reports_missing_tuya_module(monkeypatch):
     monkeypatch.setitem(sys.modules, "energy_backend.tuya.api", None)
-    factory = tuya_api_factory("u", lambda: "hasło", 48)
+    factory = tuya_api_factory("u", lambda: "password", 48)
     with pytest.raises(FetchError, match="tuya/README.md"):
         factory()
 
@@ -260,8 +258,8 @@ def test_factory_builds_tuya_api_with_country_code(monkeypatch):
     module = types.ModuleType("energy_backend.tuya.api")
     module.TuyaAPI = TuyaAPI
     monkeypatch.setitem(sys.modules, "energy_backend.tuya.api", module)
-    api = tuya_api_factory("ja@example.com", lambda: "tajne", 48)()
-    assert isinstance(api, TuyaAPI) and created == [("ja@example.com", "tajne", 48)]
+    api = tuya_api_factory("me@example.com", lambda: "secret", 48)()
+    assert isinstance(api, TuyaAPI) and created == [("me@example.com", "secret", 48)]
 
 
 def test_factory_turns_missing_password_into_fetch_error(monkeypatch):
@@ -270,13 +268,13 @@ def test_factory_turns_missing_password_into_fetch_error(monkeypatch):
     monkeypatch.setitem(sys.modules, "energy_backend.tuya.api", module)
 
     def no_password():
-        raise ConfigError("Nie znaleziono hasła.")
+        raise ConfigError("Password not found.")
 
-    with pytest.raises(FetchError, match="Nie znaleziono hasła"):
+    with pytest.raises(FetchError, match="Password not found"):
         tuya_api_factory("u", no_password, 48)()
 
 
-# ---- razem z HistoryService i cache ------------------------------------------------------
+# ---- together with the HistoryService and cache ------------------------------------------------------
 
 
 def test_end_to_end_with_history_service_and_rate_limit():
@@ -295,14 +293,14 @@ def test_end_to_end_with_history_service_and_rate_limit():
             now[0] += delay
 
         assert service.month(2026, 12)["status"] == "loading"
-        service.process_one(wait=wait)                       # chmura odrzuca zapytanie (limit)
+        service.process_one(wait=wait)                       # the cloud rejects the request (rate limit)
         assert service.month(2026, 12)["status"] == "loading"
-        service.process_one(wait=wait)                       # po minucie ponowienie się udaje
+        service.process_one(wait=wait)                       # after a minute the retry succeeds
         month = service.month(2026, 12)
         validate("/history/month", month)
         assert waits == [60.0] and month["status"] == "ok"
         assert [d["kwh"] for d in month["days"]] == [3.12, 1.07] and month["total_kwh"] == 4.19
-        assert api.logins == 1                               # limit nie zmusił do ponownego logowania
+        assert api.logins == 1                               # the rate limit did not force a re-login
 
 
 # ---- probe --------------------------------------------------------------------------------
@@ -325,9 +323,9 @@ def test_probe_shows_raw_replies_and_results():
     })
     code, text = run_probe(api)
     assert code == 0
-    assert "'total': '0.04'" in text and "wynik: 0.04 kWh" in text
-    assert "1 dni z danymi, razem 0.04 kWh" in text and "miesiące z danymi: 12=0.04" in text
-    assert "aplikacją LEDVANCE" in text
+    assert "'total': '0.04'" in text and "result: 0.04 kWh" in text
+    assert "days with data, 0.04 kWh in total" in text and "months with data: 12=0.04" in text
+    assert "LEDVANCE" in text
 
 
 def test_probe_continues_after_an_error_and_reports_failure():
@@ -337,6 +335,6 @@ def test_probe_continues_after_an_error_and_reports_failure():
         MONTHS: {"result": {}},
     })
     code, text = run_probe(api)
-    assert code == 1 and "BŁĄD" in text and "API_NOT_FOUND" in text
-    assert "0 dni z danymi" in text                           # kolejne kroki nadal się wykonały
-    assert "aplikacją LEDVANCE" not in text
+    assert code == 1 and "ERROR" in text and "API_NOT_FOUND" in text
+    assert "0 days with data" in text                           # the following steps still ran
+    assert "LEDVANCE" not in text

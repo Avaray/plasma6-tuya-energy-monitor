@@ -1,7 +1,6 @@
 import threading
 
 import pytest
-
 from energy_backend.livebuffer import LiveBuffer, Sample
 
 

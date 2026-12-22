@@ -1,20 +1,20 @@
-"""Historia zużycia z chmury Tuya (PLAN.md, etap 1).
+"""Consumption history from the Tuya cloud (docs/PROJECT.md).
 
-`CloudFetcher` implementuje `Fetcher` (history.py): tłumaczy zapytania o dni,
-miesiące i sumę na akcje mobilnego API Tuya (docs/TUYA_API.md §6) i zamienia odpowiedzi
-na liczby w kWh. Nie robi pauz ani ponowień: to zadanie `HistoryService`
-(docs/TUYA_API.md §9). Loguje się raz na cały czas życia procesu.
+`CloudFetcher` implements `Fetcher` (history.py): it translates queries about days,
+months and the total into mobile Tuya API actions (docs/TUYA_API.md §6) and converts replies
+into numbers in kWh. It does no pausing or retries: that is `HistoryService`'s job
+(docs/TUYA_API.md §9). It logs in once for the whole lifetime of the process.
 
-Warstwa logowania (`TuyaAPI`) pochodzi z katalogu tuya/ (zob. tuya/README.md) i jest
-wstrzykiwana przez `api_factory`, więc cały moduł da się testować na atrapie.
+The login layer (`TuyaAPI`) comes from the tuya/ directory (see tuya/README.md) and is
+injected via `api_factory`, so the whole module can be tested on a stub.
 
-Założenia do potwierdzenia na prawdziwym koncie (docs/TUYA_API.md podaje po jednym
-przykładzie odpowiedzi):
-- w odpowiedzi o miesiące pole `min` to pierwszy miesiąc z danymi,
-- odpowiedź o dni zawsze zawiera klucze `days` i `values` (także gdy są puste),
-- błędy mogą przyjść jako wyjątek z modułu tuya albo jako słownik z `errorCode`.
+Assumptions to confirm on a real account (docs/TUYA_API.md gives one
+example reply each):
+- in the months reply, the `min` field is the first month with data,
+- the days reply always contains the `days` and `values` keys (even when empty),
+- errors may come as an exception from the tuya module or as a dict with `errorCode`.
 
-Sprawdzisz to poleceniem:
+Check this with:
 
     python -m energy_backend.cloud probe
 """
@@ -25,15 +25,16 @@ import logging
 import math
 import re
 import threading
+from collections.abc import Callable, Mapping
 from datetime import date, timedelta
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from .config import ConfigError
 from .history import FetchError, RateLimitedError
 
 log = logging.getLogger(__name__)
 
-DP_ENERGY = 17  # add_ele: przyrost energii raportowany do chmury (docs/TUYA_API.md §1)
+DP_ENERGY = 17  # add_ele: energy increment reported to the cloud (docs/TUYA_API.md §1)
 STAT_TOTAL = "tuya.m.dp.stat.total"
 STAT_DAYS = "tuya.m.dp.stat.days.list"
 STAT_MONTHS = "tuya.m.dp.rang.stat.month.list"
@@ -43,19 +44,19 @@ _MONTH_KEY = re.compile(r"^(\d{4})(\d{2})$")
 
 
 def classify_error(text: str, *, prefix: str = "") -> FetchError:
-    """Zamienia komunikat błędu na właściwy wyjątek (limit zapytań wymaga osobnej obsługi)."""
+    """Converts an error message into the right exception (the request limit needs separate handling)."""
     upper = text.upper()
     message = f"{prefix}{text}"
     if "REQUEST_TOO_FREQUENTLY" in upper:
         return RateLimitedError(message)
     if "USER_PASSWD_WRONG" in upper:
         return FetchError(
-            f"{message} (błędne hasło Tuya; zaktualizuj je poleceniem: "
+            f"{message} (wrong Tuya password; update it with: "
             "python -m energy_backend.config set-password)"
         )
     if "API_NOT_FOUND" in upper or "ILLEGAL_ACCESS" in upper:
         return FetchError(
-            f"{message} (chmura odrzuciła akcję; API mogło się zmienić, zob. docs/TUYA_API.md §12)"
+            f"{message} (the cloud rejected the action; the API may have changed, see docs/TUYA_API.md §12)"
         )
     return FetchError(message)
 
@@ -66,22 +67,22 @@ def _kwh(value: Any, what: str) -> float:
             raise ValueError
         number = float(value)
     except (TypeError, ValueError):
-        raise FetchError(f"Nieprawidłowa wartość energii w odpowiedzi chmury ({what}): {value!r}") from None
+        raise FetchError(f"Invalid energy value in cloud reply ({what}): {value!r}") from None
     if not math.isfinite(number) or number < 0:
-        raise FetchError(f"Nieprawidłowa wartość energii w odpowiedzi chmury ({what}): {value!r}")
+        raise FetchError(f"Invalid energy value in cloud reply ({what}): {value!r}")
     return number
 
 
 def _raise_for_payload(result: Any, action: str) -> None:
     if not isinstance(result, dict):
-        raise FetchError(f"Nieoczekiwana odpowiedź chmury dla {action}: {result!r}")
+        raise FetchError(f"Unexpected cloud reply for {action}: {result!r}")
     if result.get("success") is False or "errorCode" in result:
-        text = f"{result.get('errorCode', '')} {result.get('errorMsg', '')}".strip() or "nieznany błąd"
-        raise classify_error(text, prefix=f"Chmura zwróciła błąd dla {action}: ")
+        text = f"{result.get('errorCode', '')} {result.get('errorMsg', '')}".strip() or "unknown error"
+        raise classify_error(text, prefix=f"Cloud returned an error for {action}: ")
 
 
 class CloudFetcher:
-    """Pobiera dane historyczne z chmury Tuya; bezpieczny wątkowo (zapytania po kolei)."""
+    """Fetches historical data from the Tuya cloud; thread-safe (queries one at a time)."""
 
     def __init__(
         self,
@@ -94,11 +95,11 @@ class CloudFetcher:
         self._api_factory = api_factory
         self.dev_id = dev_id
         self._today = today
-        self._on_response = on_response  # podgląd surowych odpowiedzi (diagnostyka)
+        self._on_response = on_response  # preview of raw replies (diagnostics)
         self._api: Any = None
         self._lock = threading.Lock()
 
-    # ---- połączenie ---------------------------------------------------------------
+    # ---- connection ---------------------------------------------------------------
 
     def _ensure_api(self) -> Any:
         if self._api is None:
@@ -110,10 +111,10 @@ class CloudFetcher:
             except Exception as exc:
                 raise classify_error(
                     str(exc) or exc.__class__.__name__,
-                    prefix="Logowanie do chmury nie powiodło się: ",
+                    prefix="Cloud login failed: ",
                 ) from exc
-            self._api = api  # zapamiętujemy dopiero po udanym logowaniu
-            log.info("Zalogowano do chmury Tuya")
+            self._api = api  # remember it only after a successful login
+            log.info("Logged in to the Tuya cloud")
         return self._api
 
     def _call(self, action: str, params: Mapping[str, Any]) -> dict[str, Any]:
@@ -131,23 +132,23 @@ class CloudFetcher:
                     or "USER_SESSION_INVALID" in upper
                     or exc.__class__.__name__ in {"InvalidAuthentication", "InvalidUserSession"}
                 ):
-                    # Następna próba utworzy nową sesję i ponownie odczyta hasło z keyring/env.
+                    # The next attempt will create a new session and re-read the password from keyring/env.
                     self._api = None
                 raise classify_error(
                     str(exc) or exc.__class__.__name__,
-                    prefix=f"Zapytanie {action} nie powiodło się: ",
+                    prefix=f"Query {action} failed: ",
                 ) from exc
         if self._on_response is not None:
             self._on_response(action, data, result)
         _raise_for_payload(result, action)
         return result
 
-    # ---- dane ---------------------------------------------------------------------
+    # ---- data ---------------------------------------------------------------------
 
     def fetch_total(self) -> float:
         result = self._call(STAT_TOTAL, {})
         if "total" not in result:
-            raise FetchError("Odpowiedź chmury nie zawiera pola total")
+            raise FetchError("Cloud reply does not contain the total field")
         return _kwh(result["total"], "total")
 
     def fetch_month_days(self, year: int, month: int) -> dict[date, float]:
@@ -155,7 +156,7 @@ class CloudFetcher:
         last = date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)
         today = self._today()
         if first > today:
-            return {}  # przyszłość: nie ma czego pytać
+            return {}  # the future: nothing to query
         end = min(last, today)
         result = self._call(
             STAT_DAYS,
@@ -163,20 +164,20 @@ class CloudFetcher:
         )
         days, values = result.get("days"), result.get("values")
         if not isinstance(days, list) or not isinstance(values, list):
-            raise FetchError("Odpowiedź chmury nie zawiera list days i values")
+            raise FetchError("Cloud reply does not contain the days and values lists")
         if len(days) != len(values):
-            raise FetchError(f"Listy days ({len(days)}) i values ({len(values)}) mają różną długość")
+            raise FetchError(f"The days ({len(days)}) and values ({len(values)}) lists have different lengths")
         out: dict[date, float] = {}
-        for key, raw in zip(days, values):
+        for key, raw in zip(days, values, strict=True):
             match = _DAY_KEY.match(str(key))
             if not match:
-                raise FetchError(f"Nieprawidłowy dzień w odpowiedzi chmury: {key!r}")
+                raise FetchError(f"Invalid day in cloud reply: {key!r}")
             try:
                 day = date(year, int(match.group(1)), int(match.group(2)))
             except ValueError:
-                raise FetchError(f"Nieprawidłowy dzień w odpowiedzi chmury: {key!r}") from None
+                raise FetchError(f"Invalid day in cloud reply: {key!r}") from None
             if day.month == month:
-                out[day] = _kwh(raw, f"dzień {key}")
+                out[day] = _kwh(raw, f"day {key}")
         return out
 
     def fetch_year_months(self, year: int) -> dict[int, float]:
@@ -186,20 +187,20 @@ class CloudFetcher:
         )
         values = result.get("result")
         if not isinstance(values, dict):
-            raise FetchError("Odpowiedź chmury nie zawiera pola result")
+            raise FetchError("Cloud reply does not contain the result field")
         first = _MONTH_KEY.match(str(result.get("min", "")))
         first_month = (int(first.group(1)), int(first.group(2))) if first else None
         out: dict[int, float] = {}
         for key, raw in values.items():
             match = _MONTH_KEY.match(str(key))
             if not match:
-                raise FetchError(f"Nieprawidłowy miesiąc w odpowiedzi chmury: {key!r}")
+                raise FetchError(f"Invalid month in cloud reply: {key!r}")
             y, m = int(match.group(1)), int(match.group(2))
             if y != year or not 1 <= m <= 12:
                 continue
-            kwh = _kwh(raw, f"miesiąc {key}")
-            # Chmura podaje "0" także dla miesięcy sprzed dodania urządzenia. Za miesiące z danymi
-            # uznajemy te od `min` wzwyż (także zerowe) oraz każdy z dodatnią wartością.
+            kwh = _kwh(raw, f"month {key}")
+            # The cloud reports "0" also for months before the device was added. Months with data
+            # are those from `min` upwards (including zero ones) and any with a positive value.
             if (first_month is not None and (y, m) >= first_month) or kwh > 0:
                 out[m] = kwh
         return out
@@ -208,14 +209,14 @@ class CloudFetcher:
 def tuya_api_factory(
     username: str, password_getter: Callable[[], str], country_code: int
 ) -> Callable[[], Any]:
-    """Fabryka `TuyaAPI`; moduł i hasło są pobierane dopiero przy próbie logowania."""
+    """`TuyaAPI` factory; the module and password are fetched only on a login attempt."""
 
     def factory() -> Any:
         try:
             from .tuya.api import TuyaAPI
         except ImportError as exc:
             raise FetchError(
-                "Brak modułu tuya: skopiuj go zgodnie z backend/energy_backend/tuya/README.md"
+                "Missing tuya module: copy it as described in backend/energy_backend/tuya/README.md"
             ) from exc
         try:
             password = password_getter()
@@ -226,7 +227,7 @@ def tuya_api_factory(
     return factory
 
 
-# ---- diagnostyka ------------------------------------------------------------------
+# ---- diagnostics ------------------------------------------------------------------
 
 
 def probe(
@@ -237,40 +238,40 @@ def probe(
     sleep: Callable[[float], None] = lambda _seconds: None,
     pause: float = 2.0,
 ) -> int:
-    """Jednorazowo pobiera sumę, bieżący miesiąc i rok oraz pokazuje surowe odpowiedzi."""
+    """Fetches the total, the current month and year once, and shows raw replies."""
     today = today or date.today()
 
     def show_raw(action: str, params: Mapping[str, Any], result: Any) -> None:
-        out(f"  zapytanie {action} {dict(params)}")
-        out(f"  surowa odpowiedź: {result}")
+        out(f"  query {action} {dict(params)}")
+        out(f"  raw reply: {result}")
 
     fetcher = fetcher_factory(show_raw)
     failures = 0
     steps = (
-        ("suma całkowita", lambda: fetcher.fetch_total(), lambda v: f"{v:.2f} kWh"),
+        ("grand total", lambda: fetcher.fetch_total(), lambda v: f"{v:.2f} kWh"),
         (
-            f"dni {today.year}-{today.month:02d}",
+            f"days {today.year}-{today.month:02d}",
             lambda: fetcher.fetch_month_days(today.year, today.month),
-            lambda v: f"{len(v)} dni z danymi, razem {sum(v.values()):.2f} kWh",
+            lambda v: f"{len(v)} days with data, {sum(v.values()):.2f} kWh in total",
         ),
         (
-            f"miesiące {today.year}",
+            f"months {today.year}",
             lambda: fetcher.fetch_year_months(today.year),
-            lambda v: "miesiące z danymi: " + (", ".join(f"{m:02d}={k:.2f}" for m, k in sorted(v.items())) or "brak"),
+            lambda v: "months with data: " + (", ".join(f"{m:02d}={k:.2f}" for m, k in sorted(v.items())) or "none"),
         ),
     )
     for index, (label, run, describe) in enumerate(steps):
         out(f"[{index + 1}/{len(steps)}] {label}")
         try:
-            out(f"  wynik: {describe(run())}")
+            out(f"  result: {describe(run())}")
         except FetchError as exc:
             failures += 1
-            out(f"  BŁĄD: {exc}")
+            out(f"  ERROR: {exc}")
         if index + 1 < len(steps):
             sleep(pause)
     if failures == 0:
-        out("Sprawdź, czy wartości zgadzają się z aplikacją LEDVANCE SMART+ i czy miesiące "
-            "z danymi zaczynają się od pierwszego miesiąca działania gniazdka.")
+        out("Check that the values match the LEDVANCE SMART+ app and that the months "
+            "with data start from the socket's first month in service.")
     return 0 if failures == 0 else 1
 
 
@@ -282,17 +283,17 @@ def _cli(argv: list[str] | None = None) -> int:
     from .config import get_password, load_config
 
     parser = argparse.ArgumentParser(
-        prog="python -m energy_backend.cloud", description="Diagnostyka połączenia z chmurą Tuya."
+        prog="python -m energy_backend.cloud", description="Tuya cloud connection diagnostics."
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    probe_cmd = sub.add_parser("probe", help="pobierz sumę, bieżący miesiąc i rok i pokaż surowe odpowiedzi")
-    probe_cmd.add_argument("--config", help="ścieżka do config.toml")
+    probe_cmd = sub.add_parser("probe", help="fetch the total, current month and year and show raw replies")
+    probe_cmd.add_argument("--config", help="path to config.toml")
     args = parser.parse_args(argv)
 
     try:
         config = load_config(args.config)
     except ConfigError as exc:
-        print(f"Błąd: {exc}", file=sys.stderr)
+        print(f"Error: {exc}", file=sys.stderr)
         return 1
     factory = tuya_api_factory(
         config.cloud.username,

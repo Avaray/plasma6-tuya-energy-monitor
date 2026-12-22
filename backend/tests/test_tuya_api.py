@@ -1,8 +1,8 @@
-"""Testy skopiowanego modułu energy_backend.tuya.api bez sieci."""
+"""Tests of the copied energy_backend.tuya.api module, without network."""
 
 import hashlib
-import pytest
 
+import pytest
 from energy_backend.cloud import classify_error
 from energy_backend.history import FetchError, RateLimitedError
 from energy_backend.tuya.api import TuyaAPI
@@ -39,8 +39,8 @@ def test_handle_preserves_auth_error_details():
     "code, msg, expected_cls, fragment",
     [
         ("REQUEST_TOO_FREQUENTLY", "try later", RateLimitedError, "try later"),
-        ("API_NOT_FOUND", "no such api", FetchError, "API mogło się zmienić"),
-        ("ILLEGAL_ACCESS", "denied", FetchError, "API mogło się zmienić"),
+        ("API_NOT_FOUND", "no such api", FetchError, "API may have changed"),
+        ("ILLEGAL_ACCESS", "denied", FetchError, "API may have changed"),
         ("OTHER_ERROR", "boom", FetchError, "OTHER_ERROR boom"),
     ],
 )

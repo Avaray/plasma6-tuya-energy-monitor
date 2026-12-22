@@ -1,49 +1,51 @@
-"""Cache SQLite dla danych historycznych (PLAN.md, etap 1).
+"""SQLite cache for historical data (docs/PROJECT.md).
 
-Przechowuje to, co backend pobrał z chmury Tuya, żeby nie pytać o to samo
-drugi raz (limity: docs/TUYA_API.md §9). Nie wie nic o sieci: tylko zapisuje dane,
-odczytuje je i mówi, czy są jeszcze świeże.
+Stores what the backend fetched from the Tuya cloud, so as not to ask for the same
+thing twice (limits: docs/TUYA_API.md §9). It knows nothing about the network: it only stores data,
+reads it back and says whether it is still fresh.
 
-Brak dnia a zero (docs/TUYA_API.md §7): dzień bez wpisu w tabeli `days` to "brak
-danych", a wpis z 0.0 to "zmierzono zero kWh". Nigdy ich nie mieszamy.
+A missing day vs zero (docs/TUYA_API.md §7): a day with no entry in the `days` table is "no
+data", and an entry of 0.0 is "measured zero kWh". We never mix them up.
 
-Reguły świeżości (okres = miesiąc, rok albo "całość"):
-- okres, który jeszcze trwa, jest odświeżany co `current_ttl_seconds`,
-- okres zakończony pozostaje "otwarty" jeszcze przez `final_margin_seconds`
-  (zapas na spóźnione dane z chmury; domyślnie doba, do potwierdzenia
-  doświadczalnie) i dopiero pobranie wykonane PO tym czasie uznajemy za
-  ostateczne: taki okres nie jest już nigdy pobierany ponownie,
-- okres z przyszłości jest "świeży", bo nie ma czego pobierać.
+Freshness rules (a period = a month, a year or "the total"):
+- a period that is still ongoing is refreshed every `current_ttl_seconds`,
+- a finished period stays "open" for a further `final_margin_seconds`
+  (a margin for late data from the cloud; a day by default, to be confirmed
+  experimentally), and only a fetch made AFTER that time counts as
+  final: such a period is never fetched again,
+- a period in the future is "fresh", because there is nothing to fetch.
 
-Granice miesięcy i lat liczone są w strefie `tz` (domyślnie lokalnej).
+Month and year boundaries are computed in the `tz` zone (local by default).
 """
 
 from __future__ import annotations
 
+import contextlib
 import math
+import os
 import sqlite3
 import threading
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, tzinfo
 from enum import Enum
 from pathlib import Path
-from typing import Callable, Mapping
 
 SCHEMA_VERSION = 1
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS days (
-    date TEXT PRIMARY KEY,            -- YYYY-MM-DD; tylko dni, dla których są dane
+    date TEXT PRIMARY KEY,            -- YYYY-MM-DD; only days for which there is data
     kwh  REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS month_sync (
     year INTEGER NOT NULL,
     month INTEGER NOT NULL,
-    fetched_at REAL NOT NULL,         -- kiedy pobrano dni tego miesiąca
+    fetched_at REAL NOT NULL,         -- when this month's days were fetched
     PRIMARY KEY (year, month)
 );
-CREATE TABLE IF NOT EXISTS months (   -- sumy miesięczne do widoku rocznego
+CREATE TABLE IF NOT EXISTS months (   -- monthly totals for the yearly view
     year INTEGER NOT NULL,
     month INTEGER NOT NULL,
     kwh REAL NOT NULL,
@@ -62,13 +64,13 @@ CREATE TABLE IF NOT EXISTS total (
 
 
 class StoreError(Exception):
-    """Nieprawidłowe dane wejściowe albo nieobsługiwany plik bazy."""
+    """Invalid input data or an unsupported database file."""
 
 
 class Freshness(Enum):
-    MISSING = "missing"  # nigdy nie pobrano
-    STALE = "stale"      # dane są, ale trzeba je odświeżyć
-    FRESH = "fresh"      # nic do zrobienia
+    MISSING = "missing"  # never fetched
+    STALE = "stale"      # data exists, but needs refreshing
+    FRESH = "fresh"      # nothing to do
 
 
 @dataclass(frozen=True)
@@ -84,7 +86,7 @@ def freshness(
     now: float,
     policy: FreshnessPolicy,
 ) -> Freshness:
-    """Czysta funkcja decyzyjna dla okresu [start_ts, end_ts)."""
+    """Pure decision function for the period [start_ts, end_ts)."""
     if now < start_ts:
         return Freshness.FRESH
     if fetched_at is None:
@@ -96,18 +98,18 @@ def freshness(
     return Freshness.FRESH if fetched_at >= open_until else Freshness.STALE
 
 
-# ---- pomocnicze -----------------------------------------------------------
+# ---- helpers -----------------------------------------------------------
 
 
 def _check_year(year: int) -> None:
     if isinstance(year, bool) or not isinstance(year, int) or not 2000 <= year <= 2100:
-        raise StoreError(f"Zły rok: {year!r}")
+        raise StoreError(f"Bad year: {year!r}")
 
 
 def _check_month(year: int, month: int) -> None:
     _check_year(year)
     if isinstance(month, bool) or not isinstance(month, int) or not 1 <= month <= 12:
-        raise StoreError(f"Zły miesiąc: {month!r}")
+        raise StoreError(f"Bad month: {month!r}")
 
 
 def _kwh(value: object) -> float:
@@ -117,12 +119,12 @@ def _kwh(value: object) -> float:
         or not math.isfinite(value)
         or value < 0
     ):
-        raise StoreError(f"kWh musi być skończoną liczbą >= 0, jest {value!r}")
+        raise StoreError(f"kWh must be a finite number >= 0, got {value!r}")
     return float(value)
 
 
 def _month_range(year: int, month: int) -> tuple[str, str]:
-    """Pierwszy dzień miesiąca i pierwszy dzień następnego (ISO), do zapytań po zakresie."""
+    """First day of the month and first day of the next (ISO), for range queries."""
     nxt = date(year + (month == 12), month % 12 + 1, 1)
     return date(year, month, 1).isoformat(), nxt.isoformat()
 
@@ -140,11 +142,11 @@ def _year_bounds(year: int, tz: tzinfo | None) -> tuple[float, float]:
     )
 
 
-# ---- magazyn --------------------------------------------------------------
+# ---- store --------------------------------------------------------------
 
 
 class Store:
-    """Cache historii. Bezpieczny wątkowo (jedno połączenie, blokada)."""
+    """History cache. Thread-safe (one connection, a lock)."""
 
     def __init__(
         self,
@@ -160,11 +162,16 @@ class Store:
         self._lock = threading.RLock()
 
         target = str(path)
+        db_file: Path | None = None
         if target != ":memory:":
-            file = Path(path).expanduser()
-            file.parent.mkdir(parents=True, exist_ok=True)
-            target = str(file)
+            db_file = Path(path).expanduser()
+            db_file.parent.mkdir(parents=True, exist_ok=True)
+            target = str(db_file)
         self._db = sqlite3.connect(target, check_same_thread=False)
+        if db_file is not None and os.name == "posix":
+            # Consumption history is private like the configuration: owner only.
+            with contextlib.suppress(OSError):
+                os.chmod(db_file, 0o600)
         try:
             self._init_schema(in_memory=(target == ":memory:"))
         except Exception:
@@ -176,7 +183,7 @@ class Store:
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise StoreError(
-                    f"Baza ma nowszy schemat ({version}) niż obsługiwany ({SCHEMA_VERSION})."
+                    f"Database has a newer schema ({version}) than the supported one ({SCHEMA_VERSION})."
                 )
             if not in_memory:
                 self._db.execute("PRAGMA journal_mode=WAL")
@@ -188,7 +195,7 @@ class Store:
         with self._lock:
             self._db.close()
 
-    def __enter__(self) -> "Store":
+    def __enter__(self) -> Store:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -200,7 +207,7 @@ class Store:
     def _stamp(self, fetched_at: float | None) -> float:
         return self._now() if fetched_at is None else float(fetched_at)
 
-    # ---- dni miesiąca -----------------------------------------------------
+    # ---- days of the month -----------------------------------------------------
 
     def save_month_days(
         self,
@@ -210,14 +217,14 @@ class Store:
         *,
         fetched_at: float | None = None,
     ) -> None:
-        """Zastępuje wszystkie dni danego miesiąca podanymi i zapisuje czas pobrania."""
+        """Replaces all days of the given month with the ones provided and stores the fetch time."""
         _check_month(year, month)
         rows = []
         for day, kwh in days.items():
             if isinstance(day, datetime) or not isinstance(day, date):
-                raise StoreError(f"Klucz musi być datą (date), jest {day!r}")
+                raise StoreError(f"Key must be a date (date), got {day!r}")
             if (day.year, day.month) != (year, month):
-                raise StoreError(f"Dzień {day} nie należy do miesiąca {year}-{month:02d}")
+                raise StoreError(f"Day {day} does not belong to the month {year}-{month:02d}")
             rows.append((day.isoformat(), _kwh(kwh)))
         first, nxt = _month_range(year, month)
         stamp = self._stamp(fetched_at)
@@ -231,7 +238,7 @@ class Store:
             )
 
     def month_days(self, year: int, month: int) -> list[tuple[date, float]]:
-        """Dni z danymi, rosnąco. Dnia bez wpisu tu nie ma (to nie jest zero)."""
+        """Days with data, ascending. A day with no entry is absent here (it is not zero)."""
         _check_month(year, month)
         first, nxt = _month_range(year, month)
         with self._lock:
@@ -253,7 +260,7 @@ class Store:
         start, end = _month_bounds(year, month, self.tz)
         return freshness(self.month_fetched_at(year, month), start, end, self._now(), self.policy)
 
-    # ---- miesiące roku ----------------------------------------------------
+    # ---- months of the year ----------------------------------------------------
 
     def save_year_months(
         self,
@@ -262,7 +269,7 @@ class Store:
         *,
         fetched_at: float | None = None,
     ) -> None:
-        """Zastępuje sumy miesięczne roku. Podawaj tylko miesiące, które mają dane."""
+        """Replaces the year's monthly totals. Pass only months that have data."""
         _check_year(year)
         rows = []
         for month, kwh in months.items():
@@ -298,7 +305,7 @@ class Store:
         start, end = _year_bounds(year, self.tz)
         return freshness(self.year_fetched_at(year), start, end, self._now(), self.policy)
 
-    # ---- suma całkowita ---------------------------------------------------
+    # ---- grand total ---------------------------------------------------
 
     def save_total(self, kwh: float, *, fetched_at: float | None = None) -> None:
         value, stamp = _kwh(kwh), self._stamp(fetched_at)
@@ -310,7 +317,7 @@ class Store:
             )
 
     def total(self) -> tuple[float, float] | None:
-        """(kWh, fetched_at) albo None, gdy sumy jeszcze nie pobrano."""
+        """(kWh, fetched_at) or None when the total has not been fetched yet."""
         with self._lock:
             row = self._db.execute("SELECT kwh, fetched_at FROM total WHERE id = 1").fetchone()
         return (row[0], row[1]) if row else None

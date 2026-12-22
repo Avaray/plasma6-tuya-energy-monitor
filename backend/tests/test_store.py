@@ -4,7 +4,6 @@ import threading
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-
 from energy_backend.store import Freshness, FreshnessPolicy, Store, StoreError, freshness
 
 TZ = timezone(timedelta(hours=1))
@@ -33,7 +32,17 @@ def store(clock):
         yield s
 
 
-# ---- dane ------------------------------------------------------------------
+# ---- data ------------------------------------------------------------------
+
+
+def test_file_store_has_owner_only_permissions(tmp_path):
+    import os
+    import stat
+
+    path = tmp_path / "history.sqlite3"
+    with Store(path):
+        pass
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
 
 
 def test_empty_store(store):
@@ -48,8 +57,8 @@ def test_empty_store(store):
 def test_zero_is_not_missing(store):
     store.save_month_days(2026, 12, {date(2026, 12, 18): 0.0, date(2026, 12, 20): 1.07})
     days = dict(store.month_days(2026, 12))
-    assert days[date(2026, 12, 18)] == 0.0          # zmierzone zero
-    assert date(2026, 12, 19) not in days           # brak danych
+    assert days[date(2026, 12, 18)] == 0.0          # a measured zero
+    assert date(2026, 12, 19) not in days           # no data
     assert [d for d, _ in store.month_days(2026, 12)] == sorted(days)
 
 
@@ -120,13 +129,13 @@ def test_failed_save_does_not_change_data(store):
     assert store.month_days(2026, 12) == [(date(2026, 12, 1), 1.0)]
 
 
-# ---- świeżość: bieżący okres ----------------------------------------------
+# ---- freshness: current period ----------------------------------------------
 
 
 def test_current_month_fresh_then_stale(store, clock):
     store.save_month_days(2026, 12, {}, fetched_at=clock.t - 30 * 60)
     assert store.month_state(2026, 12) is Freshness.FRESH
-    clock.t += 20 * 60  # dane mają teraz 50 min, a TTL to 45 min
+    clock.t += 20 * 60  # the data is now 50 min old and the TTL is 45 min
     assert store.month_state(2026, 12) is Freshness.STALE
 
 
@@ -135,15 +144,15 @@ def test_future_month_needs_no_fetch(store):
     assert store.year_state(2027) is Freshness.FRESH
 
 
-# ---- świeżość: zakończony miesiąc -------------------------------------------
+# ---- freshness: finished month -------------------------------------------
 
 
 @pytest.mark.parametrize(
     "fetched_at, expected",
     [
-        (ts(2026, 11, 15), Freshness.STALE),       # pobrano w trakcie miesiąca
-        (ts(2026, 12, 1, 12), Freshness.STALE),    # po końcu, ale przed końcem zapasu (doba)
-        (ts(2026, 12, 2, 0, 0), Freshness.FRESH),  # dokładnie na końcu zapasu: ostateczne
+        (ts(2026, 11, 15), Freshness.STALE),       # fetched during the month
+        (ts(2026, 12, 1, 12), Freshness.STALE),    # after the end, but before the end of the margin (a day)
+        (ts(2026, 12, 2, 0, 0), Freshness.FRESH),  # exactly at the end of the margin: final
         (ts(2026, 12, 5), Freshness.FRESH),
     ],
 )
@@ -154,7 +163,7 @@ def test_past_month_final_only_after_margin(store, clock, fetched_at, expected):
 
 
 def test_margin_window_behaves_like_current_period(store, clock):
-    clock.t = ts(2026, 12, 1, 12, 0)  # listopad już się skończył, zapas trwa
+    clock.t = ts(2026, 12, 1, 12, 0)  # November is already over, the margin is still running
     store.save_month_days(2026, 11, {}, fetched_at=ts(2026, 12, 1, 11, 50))
     assert store.month_state(2026, 11) is Freshness.FRESH
     store.save_month_days(2026, 11, {}, fetched_at=ts(2026, 11, 30, 23, 0))
@@ -165,14 +174,14 @@ def test_one_final_fetch_after_margin_then_never_again(store, clock):
     clock.t = ts(2026, 12, 1, 23, 50)
     store.save_month_days(2026, 11, {}, fetched_at=ts(2026, 12, 1, 23, 30))
     assert store.month_state(2026, 11) is Freshness.FRESH
-    clock.t = ts(2026, 12, 2, 0, 10)  # zapas minął, a ostatnie pobranie było przed nim
+    clock.t = ts(2026, 12, 2, 0, 10)  # the margin has passed and the last fetch was before it
     assert store.month_state(2026, 11) is Freshness.STALE
-    store.save_month_days(2026, 11, {})  # pobranie po zapasie = ostateczne
+    store.save_month_days(2026, 11, {})  # a fetch after the margin = final
     clock.t = ts(2027, 12, 20)
     assert store.month_state(2026, 11) is Freshness.FRESH
 
 
-# ---- świeżość: rok i suma ----------------------------------------------------
+# ---- freshness: year and total ----------------------------------------------------
 
 
 def test_year_states(store, clock):
@@ -210,11 +219,11 @@ def test_freshness_function_directly():
     assert freshness(None, start, end, ts(2026, 11, 5), p) is Freshness.FRESH
 
 
-# ---- plik bazy ---------------------------------------------------------------
+# ---- database file ---------------------------------------------------------------
 
 
 def test_data_survives_reopen(tmp_path, clock):
-    path = tmp_path / "podkatalog" / "cache.sqlite3"
+    path = tmp_path / "subdir" / "cache.sqlite3"
     with Store(path, tz=TZ, clock=clock) as s:
         s.save_month_days(2026, 12, {date(2026, 12, 20): 0.04})
         s.save_year_months(2026, {12: 0.04})
@@ -226,12 +235,12 @@ def test_data_survives_reopen(tmp_path, clock):
 
 
 def test_newer_schema_is_refused(tmp_path):
-    path = tmp_path / "nowa.sqlite3"
+    path = tmp_path / "new.sqlite3"
     raw = sqlite3.connect(path)
     raw.execute("PRAGMA user_version = 99")
     raw.commit()
     raw.close()
-    with pytest.raises(StoreError, match="nowszy schemat"):
+    with pytest.raises(StoreError, match="newer schema"):
         Store(path)
 
 
