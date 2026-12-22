@@ -7,44 +7,60 @@
 
   <group name="General">
     <entry name="backendUrl" type="String">
-      <label>Adres backendu (serwer lokalny odczytujący gniazdko).</label>
+      <label>Backend address (local server that reads the socket).</label>
       <default>http://127.0.0.1:8787</default>
     </entry>
+    <entry name="deviceIp" type="String">
+      <label>Socket IPv4 address on the local network (mirrored copy of the backend value).</label>
+      <default></default>
+    </entry>
+    <entry name="cloudUsername" type="String">
+      <label>LEDVANCE/Tuya account login (mirrored copy of the backend value).</label>
+      <default></default>
+    </entry>
+    <entry name="cloudPassword" type="String">
+      <label>LEDVANCE/Tuya account password. Saved only when the option is checked in settings; empty by default.</label>
+      <default></default>
+    </entry>
+    <entry name="savePasswordInWidget" type="Bool">
+      <label>Also save the password in the widget configuration (plain text).</label>
+      <default>false</default>
+    </entry>
     <entry name="pricePerKwh" type="Double">
-      <label>Cena za 1 kWh.</label>
+      <label>Price per 1 kWh.</label>
       <default>1.30</default>
       <min>0</min>
     </entry>
     <entry name="currencySymbol" type="String">
-      <label>Symbol waluty wyświetlany przy kosztach.</label>
+      <label>Currency symbol shown next to costs.</label>
       <default>zł</default>
     </entry>
     <entry name="refreshSeconds" type="Int">
-      <label>Co ile sekund odświeżać odczyty na żywo.</label>
+      <label>How often (in seconds) to refresh live readings.</label>
       <default>5</default>
       <min>1</min>
       <max>60</max>
     </entry>
     <entry name="barCount" type="Int">
-      <label>Liczba słupków na wykresie w ikonie.</label>
+      <label>Number of bars in the icon chart.</label>
       <default>12</default>
       <min>4</min>
       <max>48</max>
     </entry>
     <entry name="maxPowerW" type="Int">
-      <label>Moc traktowana jako 100% wysokości słupków (W); 0 = automatycznie z widocznego okna.</label>
+      <label>Power treated as 100% of bar height (W); 0 = automatic from the visible window.</label>
       <default>0</default>
       <min>0</min>
       <max>20000</max>
     </entry>
     <entry name="popupWidth" type="Int">
-      <label>Szerokość okna historii (px).</label>
+      <label>History window width (px).</label>
       <default>900</default>
       <min>360</min>
       <max>2400</max>
     </entry>
     <entry name="popupHeight" type="Int">
-      <label>Wysokość okna historii (px).</label>
+      <label>History window height (px).</label>
       <default>860</default>
       <min>360</min>
       <max>1600</max>

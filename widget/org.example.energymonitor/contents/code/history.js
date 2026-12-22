@@ -1,24 +1,28 @@
 .pragma library
 
 /*
-    Logika widoku historii (PLAN.md, etap 6): nawigacja po miesiącach, wiersze dni,
-    koszty i podsumowania. Czyste funkcje bez zależności od QML i Plasmy, dzięki
-    czemu da się je testować poza Plasmą (widget/tests/test_history_js.py).
+    History view logic (docs/PROJECT.md, stage 6): month navigation, day rows,
+    costs and summaries. Pure functions with no QML or Plasma dependencies, so
+    they can be tested outside Plasma (widget/tests/test_history_js.py).
 
-    Zasady:
-    - w bazie trzymamy kWh, a koszt liczymy tutaj jako kWh * cena (PLAN.md §3),
-    - brak danych (null) to nie zero: dzień bez wpisu ma kwh = null i cost = null,
-    - koszt miesiąca to suma kWh * cena, a nie suma zaokrąglonych kosztów dni,
-    - "dzisiaj" przekazuje wywołujący jako {year, month, day}, więc wynik nie
-      zależy od zegara.
+    Rules:
+    - the database stores kWh, and the cost is computed here as kWh * price (docs/PROJECT.md §3),
+    - missing data (null) is not zero: a day without an entry has kwh = null and cost = null,
+    - the month cost is the sum of kWh * price, not the sum of rounded day costs,
+    - the caller passes "today" as {year, month, day}, so the result does
+      not depend on the clock.
 */
 
-var MONTH_NAMES = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec",
-                   "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"];
-var WEEKDAY_NAMES = ["nd", "pn", "wt", "śr", "cz", "pt", "sb"];
+var MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
+                   "July", "August", "September", "October", "November", "December"];
+// Currency symbols for the settings dropdown (in the user's source list
+// order). The ComboBox in configGeneral.qml uses this array.
+var CURRENCIES = ["€", "$", "£", "CHF", "kr.", "Kč", "Ft.", "zł",
+                  "₺", "₴", "₸", "Rbl", "лв."];
+var WEEKDAY_NAMES = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 var NBSP = "\u00a0";
 
-// ---- daty ------------------------------------------------------------------
+// ---- dates ------------------------------------------------------------------
 
 function round2(value) {
     return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -52,7 +56,7 @@ function monthTitle(year, month) {
     return monthName(month) + " " + year;
 }
 
-// ---- nawigacja -------------------------------------------------------------
+// ---- navigation -------------------------------------------------------------
 
 function monthIndex(year, month) {
     return year * 12 + (month - 1);
@@ -67,7 +71,7 @@ function compareMonths(a, b) {
     return monthIndex(a.year, a.month) - monthIndex(b.year, b.month);
 }
 
-// min i max to {year, month} albo null (brak ograniczenia). Przesunięcie o rok: delta = +-12.
+// min and max are {year, month} or null (no limit). Shifting by a year: delta = +-12.
 function canShiftMonth(year, month, delta, min, max) {
     var target = shiftMonth(year, month, delta);
     if (min && compareMonths(target, min) < 0) {
@@ -79,7 +83,7 @@ function canShiftMonth(year, month, delta, min, max) {
     return true;
 }
 
-// ---- formatowanie ----------------------------------------------------------
+// ---- formatting ----------------------------------------------------------
 
 function groupThousands(digits) {
     return digits.replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
@@ -88,7 +92,7 @@ function groupThousands(digits) {
 function formatNumber(value, decimals) {
     var fixed = Math.abs(value).toFixed(decimals);
     var parts = fixed.split(".");
-    var text = groupThousands(parts[0]) + (parts.length > 1 ? "," + parts[1] : "");
+    var text = groupThousands(parts[0]) + (parts.length > 1 ? "." + parts[1] : "");
     return (value < 0 && Number(fixed) !== 0 ? "-" : "") + text;
 }
 
@@ -98,11 +102,11 @@ function isNumber(value) {
 
 function formatKwh(kwh) {
     if (!isNumber(kwh)) {
-        return "brak danych";
+        return "no data";
     }
     var text = formatNumber(round2(kwh), 2) + NBSP + "kWh";
     if (kwh > 0 && kwh < 0.1) {
-        // przy małych wartościach dokładniej w Wh (chmura podaje energię co 10 Wh)
+        // for small values, show Wh as well (the cloud reports energy in 10 Wh steps)
         text += " (" + Math.round(kwh * 1000) + NBSP + "Wh)";
     }
     return text;
@@ -115,7 +119,7 @@ function formatMoney(value, symbol) {
     return formatNumber(round2(value), 2) + (symbol ? NBSP + symbol : "");
 }
 
-// ---- koszty ----------------------------------------------------------------
+// ---- costs ----------------------------------------------------------------
 
 function isValidPrice(price) {
     return isNumber(price) && price >= 0;
@@ -128,10 +132,10 @@ function dayCost(kwh, price) {
     return round2(kwh * price);
 }
 
-// ---- wiersze i podsumowania --------------------------------------------------
+// ---- rows and summaries --------------------------------------------------
 
-// days: [{date: "YYYY-MM-DD", kwh}] z /history/month. Zwraca wiersz dla każdego dnia
-// miesiąca do dzisiaj włącznie (dni z przyszłości pomijamy), rosnąco.
+// days: [{date: "YYYY-MM-DD", kwh}] from /history/month. Returns a row for every day
+// of the month up to and including today (future days are skipped), ascending.
 function buildRows(year, month, days, price, today) {
     var byDate = {};
     for (var i = 0; i < days.length; ++i) {
@@ -164,7 +168,7 @@ function buildRows(year, month, days, price, today) {
     return rows;
 }
 
-// months: [{month, kwh}] z /history/year. Zawsze 12 wierszy; przyszłe miesiące mają isFuture.
+// months: [{month, kwh}] from /history/year. Always 12 rows; future months have isFuture.
 function buildYearRows(year, months, price, today) {
     var byMonth = {};
     for (var i = 0; i < months.length; ++i) {
@@ -190,8 +194,8 @@ function buildYearRows(year, months, price, today) {
     return rows;
 }
 
-// Podsumowanie wierszy dni albo miesięcy. Sumujemy w setnych kWh, żeby uniknąć błędów
-// zmiennoprzecinkowych (0,1 + 0,2 = 0,3). Bez żadnych danych sumy to null, nie zero.
+// Summary of day or month rows. We sum in hundredths of kWh to avoid floating-point
+// errors (0.1 + 0.2 = 0.3). With no data at all the totals are null, not zero.
 function summarize(rows, price) {
     var hundredths = 0;
     var count = 0;

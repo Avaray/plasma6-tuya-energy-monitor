@@ -1,12 +1,12 @@
 /*
-    Monitor energii: widget Plasma 6 (PLAN.md, etapy 4-8).
+    Energy Monitor: Plasma 6 widget (docs/PROJECT.md, stages 4-8).
 
-    Odczyty na żywo pobiera z lokalnego backendu (GET /live), stan usługi z
-    GET /health, zakres historii z GET /history/range, a dane miesięczne/roczne
-    z GET /history/month i GET /history/year.
+    Live readings come from the local backend (GET /live), service status
+    from GET /health, the history range from GET /history/range, and
+    monthly/yearly data from GET /history/month and GET /history/year.
 
-    Koszty (kWh * cena) są liczone wyłącznie w widgecie (history.js), więc
-    zmiana ceny przelicza wszystko natychmiast, bez zapytań do backendu.
+    Costs (kWh * price) are computed exclusively in the widget (history.js), so
+    changing the price recalculates everything immediately, with no backend queries.
 */
 import QtQuick
 
@@ -19,28 +19,28 @@ import "../code/history.js" as History
 PlasmoidItem {
     id: root
 
-    // Moc chwilowa (W) od najstarszej do najnowszej próbki.
+    // Instantaneous power (W) from the oldest to the newest sample.
     property var powerValues: []
     property bool backendOnline: false
     property string backendError: ""
 
-    // Odpowiedź z GET /health (albo null przed pierwszym udanym odczytem).
+    // Response from GET /health (or null before the first successful reading).
     property var health: null
 
-    // Bieżąca data ({year, month, day}), odświeżana przy otwarciu i co cykl historii.
+    // Current date ({year, month, day}), refreshed on open and with each history cycle.
     property var today: History.todayOf(new Date())
 
-    // Pierwszy miesiąc z danymi: {year, month}, albo null, gdy danych jeszcze nie ma.
-    // rangeStatus: "unknown", "loading", "ok" albo "error".
+    // First month with data: {year, month}, or null when there is no data yet.
+    // rangeStatus: "unknown", "loading", "ok" or "error".
     property var firstMonth: null
     property string rangeStatus: "unknown"
 
-    // Stan widoku historii: "month" (lista dni) albo "year" (wybór z 12 miesięcy).
+    // History view state: "month" (day list) or "year" (pick one of 12 months).
     property string viewMode: "month"
     property int selectedYear: today.year
     property int selectedMonth: today.month
 
-    // Ostatnie pobrane dane miesiąca / roku.
+    // Most recently fetched month / year data.
     property var monthData: null
     property string monthStatus: "unknown"
     property string monthError: ""
@@ -49,7 +49,7 @@ PlasmoidItem {
     property string yearStatus: "unknown"
     property string yearError: ""
 
-    // Zużycie dzisiejsze (kWh albo null) do podpowiedzi w zasobniku.
+    // Today's usage (kWh or null) for the tray tooltip.
     property var todayKwh: null
 
     readonly property bool hasReading: powerValues.length > 0
@@ -58,19 +58,19 @@ PlasmoidItem {
     readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
 
     Plasmoid.icon: "preferences-system-power"
-    // Aktywny status: ikona jest widoczna w zasobniku, a nie schowana w ukrytych wpisach.
+    // Active status: the icon is visible in the tray, not hidden among hidden entries.
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
 
-    toolTipMainText: i18n("Monitor energii")
+    toolTipMainText: i18n("Energy Monitor")
     toolTipSubText: {
         if (!backendOnline) {
-            return backendError.length > 0 ? backendError : i18n("Łączenie z backendem…")
+            return backendError.length > 0 ? backendError : i18n("Connecting to backend…")
         }
         let line1 = hasReading
-            ? i18n("Aktualna moc: %1 W", Math.round(latestPower))
-            : i18n("Brak odczytów z gniazdka")
+            ? i18n("Current power: %1 W", Math.round(latestPower))
+            : i18n("No readings from the socket")
         if (health && health.device_online === false) {
-            line1 += " " + i18n("(gniazdko offline)")
+            line1 += " " + i18n("(socket offline)")
         }
         if (History.isNumber(todayKwh)) {
             const kwhText = History.formatKwh(todayKwh)
@@ -78,7 +78,7 @@ PlasmoidItem {
             const costText = cost !== null
                 ? " (" + History.formatMoney(cost, Plasmoid.configuration.currencySymbol) + ")"
                 : ""
-            return line1 + "\n" + i18n("Dziś: %1%2", kwhText, costText)
+            return line1 + "\n" + i18n("Today: %1%2", kwhText, costText)
         }
         return line1
     }
@@ -128,9 +128,9 @@ PlasmoidItem {
         onToggleViewModeRequested: root.toggleViewMode()
     }
 
-    // ---- komunikacja HTTP -----------------------------------------------------
+    // ---- HTTP communication -----------------------------------------------------
 
-    // GET na backend; onSuccess dostaje sparsowany JSON, onFailure komunikat dla użytkownika.
+    // GET to the backend; onSuccess receives parsed JSON, onFailure a user-facing message.
     function request(path, onSuccess, onFailure) {
         const base = Plasmoid.configuration.backendUrl.replace(/\/+$/, "")
         const xhr = new XMLHttpRequest()
@@ -141,7 +141,7 @@ PlasmoidItem {
                 return
             }
             finished = true
-            onFailure(i18n("Przekroczono czas oczekiwania na backend"))
+            onFailure(i18n("Timed out waiting for backend"))
         }
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE || finished) {
@@ -150,8 +150,8 @@ PlasmoidItem {
             finished = true
             if (xhr.status !== 200) {
                 let message = xhr.status === 0
-                    ? i18n("Backend nie odpowiada")
-                    : i18n("Błąd backendu (HTTP %1)", xhr.status)
+                    ? i18n("Backend does not respond")
+                    : i18n("Backend error (HTTP %1)", xhr.status)
                 if (xhr.status > 0 && xhr.responseText) {
                     try {
                         const err = JSON.parse(xhr.responseText)
@@ -159,7 +159,7 @@ PlasmoidItem {
                             message = err.error
                         }
                     } catch (e) {
-                        // zostawiamy ogólny komunikat HTTP
+                        // keep the generic HTTP message
                     }
                 }
                 onFailure(message)
@@ -169,7 +169,7 @@ PlasmoidItem {
             try {
                 data = JSON.parse(xhr.responseText)
             } catch (e) {
-                onFailure(i18n("Nieprawidłowa odpowiedź backendu"))
+                onFailure(i18n("Invalid backend response"))
                 return
             }
             onSuccess(data)
@@ -223,7 +223,7 @@ PlasmoidItem {
                 root.backendError = ""
             },
             function () {
-                // brak połączenia raportuje już refreshLive()
+                // refreshLive() already reports the missing connection
             })
     }
 
@@ -256,7 +256,7 @@ PlasmoidItem {
         request("/history/month?year=" + reqYear + "&month=" + reqMonth,
             function (data) {
                 root.extractTodayKwh(data)
-                // Ignorujemy spóźnioną odpowiedź, jeśli użytkownik zdążył przełączyć miesiąc.
+                // Ignore a late response if the user already switched month.
                 if (reqYear !== root.selectedYear || reqMonth !== root.selectedMonth) {
                     return
                 }
@@ -270,7 +270,7 @@ PlasmoidItem {
                     monthRetry.restart()
                 } else {
                     root.monthData = null
-                    root.monthError = data.error || i18n("Nieznany błąd chmury")
+                    root.monthError = data.error || i18n("Unknown cloud error")
                 }
             },
             function (message) {
@@ -306,7 +306,7 @@ PlasmoidItem {
                     yearRetry.restart()
                 } else {
                     root.yearData = null
-                    root.yearError = data.error || i18n("Nieznany błąd chmury")
+                    root.yearError = data.error || i18n("Unknown cloud error")
                 }
             },
             function (message) {
@@ -329,7 +329,7 @@ PlasmoidItem {
                 root.extractTodayKwh(data)
             },
             function () {
-                // tooltip zostaje przy ostatniej znanej wartości albo samej mocy
+                // the tooltip keeps the last known value, or just the power
             })
     }
 
@@ -353,7 +353,7 @@ PlasmoidItem {
         }
     }
 
-    // ---- nawigacja ------------------------------------------------------------
+    // ---- navigation ------------------------------------------------------------
 
     function shiftMonth(delta) {
         const maxMonth = { year: root.today.year, month: root.today.month }
@@ -379,7 +379,7 @@ PlasmoidItem {
         if (root.viewMode === "year") {
             refreshYear(targetYear)
         } else {
-            // Jeśli nowy rok zawiera selectedMonth poza zakresem, przytnij do granicy.
+            // If the new year puts selectedMonth out of range, clamp it to the boundary.
             if (root.selectedYear === root.today.year && root.selectedMonth > root.today.month) {
                 root.selectedMonth = root.today.month
             }
@@ -413,7 +413,7 @@ PlasmoidItem {
         }
     }
 
-    // ---- timery ---------------------------------------------------------------
+    // ---- timers ---------------------------------------------------------------
 
     Timer {
         interval: Math.max(1, Plasmoid.configuration.refreshSeconds) * 1000
@@ -426,7 +426,7 @@ PlasmoidItem {
         }
     }
 
-    // Co 5 minut odświeżamy dzisiejsze zużycie z cache backendu (dla tooltipu).
+    // Every 5 minutes we refresh today's usage from the backend cache (for the tooltip).
     Timer {
         interval: 300000
         running: true
@@ -469,7 +469,7 @@ PlasmoidItem {
         refreshMonth(root.selectedYear, root.selectedMonth)
     }
 
-    // Odświeżamy zakres i bieżący widok przy każdym otwarciu okna.
+    // Refresh the range and the current view whenever the window is opened.
     onExpandedChanged: {
         if (root.expanded) {
             refreshAll()
@@ -479,8 +479,8 @@ PlasmoidItem {
         }
     }
 
-    // Po zmianie ustawień połączenia odświeżamy od razu.
-    // Zmiana pricePerKwh i currencySymbol nie wymaga żadnego zapytania do backendu.
+    // Changing the connection settings refreshes immediately.
+    // Changing pricePerKwh and currencySymbol needs no backend query.
     Connections {
         target: Plasmoid.configuration
 

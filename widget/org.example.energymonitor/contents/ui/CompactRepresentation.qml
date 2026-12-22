@@ -1,6 +1,6 @@
 /*
-    Ikona na panelu / w zasobniku obok zegara: wykres słupkowy ostatnich odczytów mocy.
-    Skaluje się do orientacji panelu (poziomy / pionowy) oraz rozmiaru zasobnika.
+    Icon on the panel / in the tray next to the clock: bar chart of the latest power readings.
+    Scales to the panel orientation (horizontal / vertical) and the tray size.
 */
 import QtQuick
 import QtQuick.Layouts
@@ -40,7 +40,7 @@ Item {
         values: compact.powerValues
         barCount: compact.barCount
         maxPower: compact.maxPower
-        // Gdy backend nie odpowiada, wykres jest przygaszony.
+        // Dimmed when the backend does not respond.
         opacity: compact.online ? 1.0 : 0.35
     }
 

@@ -1,4 +1,4 @@
-# Opcjonalne: testy komponentów QML bez ekranu (widget/tests/).
-# PySide6 jest duży (ok. 100 MB), więc nie ma go w backend/requirements-dev.txt.
-PySide6-Essentials
-pytest
+# Optional: headless QML component tests (widget/tests/).
+# PySide6 is large (approx. 100 MB), so it is not in backend/requirements-dev.txt.
+PySide6-Essentials==6.12.1
+pytest==9.2.0

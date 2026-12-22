@@ -1,15 +1,15 @@
 /*
-    Okno po kliknięciu w ikonę (PLAN.md, etapy 6-8):
-    - wskaźnik stanu backendu i gniazdka (GET /health),
-    - mini wykres mocy na żywo,
-    - nawigacja po miesiącach i latach ograniczona do zakresu [firstMonth, dzisiaj],
-    - lista dni z kWh (i Wh dla małych wartości) oraz kosztem,
-    - widok roczny (12 miesięcy) do szybkiego wyboru miesiąca,
-    - podsumowanie: suma kWh, koszt, średnia dzienna/miesięczna,
-    - stany: ładowanie, brak danych, błąd z ponowieniem, offline.
+    Window shown after clicking the icon (docs/PROJECT.md, stages 6-8):
+    - backend and socket status indicator (GET /health),
+    - mini live power chart,
+    - month/year navigation limited to [firstMonth, today],
+    - day list with kWh (and Wh for small values) and cost,
+    - year view (12 months) for quick month picking,
+    - summary: total kWh, cost, daily/monthly average,
+    - states: loading, no data, error with retry, offline.
 
-    Zmiana ceny lub waluty w ustawieniach natychmiast przelicza wszystkie kwoty
-    przez wiązania QML, bez zapytań do backendu.
+    Changing the price or currency in settings immediately recalculates all amounts
+    through QML bindings, with no backend queries.
 */
 import QtQuick
 import QtQuick.Layouts
@@ -102,17 +102,17 @@ ColumnLayout {
             return errorText.length > 0 ? errorText : i18n("Backend offline")
         }
         if (!health) {
-            return i18n("Sprawdzanie stanu…")
+            return i18n("Checking status…")
         }
         if (health.device_online === false) {
-            return i18n("Gniazdko offline")
+            return i18n("Socket offline")
         }
-        return i18n("Gniazdko online")
+        return i18n("Socket online")
     }
 
     function formatTimestamp(ts) {
         if (!History.isNumber(ts)) {
-            return i18n("brak")
+            return i18n("none")
         }
         const d = new Date(ts * 1000)
         const now = new Date()
@@ -132,7 +132,7 @@ ColumnLayout {
     Layout.preferredHeight: Plasmoid.configuration.popupHeight
     spacing: Kirigami.Units.smallSpacing
 
-    // ---- nagłówek: tytuł, aktualna moc, odśwież ------------------------------
+    // ---- header: title, current power, refresh ------------------------------
 
     RowLayout {
         Layout.fillWidth: true
@@ -141,7 +141,7 @@ ColumnLayout {
         Kirigami.Heading {
             Layout.fillWidth: true
             level: 3
-            text: i18n("Monitor energii")
+            text: i18n("Energy Monitor")
         }
 
         QQC2.Label {
@@ -154,11 +154,11 @@ ColumnLayout {
             icon.name: "view-refresh"
             onClicked: full.refreshRequested()
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: i18n("Odśwież dane")
+            QQC2.ToolTip.text: i18n("Refresh data")
         }
     }
 
-    // ---- wskaźnik stanu z /health --------------------------------------------
+    // ---- status indicator from /health --------------------------------------------
 
     Rectangle {
         Layout.fillWidth: true
@@ -197,7 +197,7 @@ ColumnLayout {
                     visible: full.online && full.health !== null
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                     opacity: 0.75
-                    text: i18n("live: %1 · chmura: %2",
+                    text: i18n("live: %1 · cloud: %2",
                                full.formatTimestamp(full.health ? full.health.last_live_at : null),
                                full.formatTimestamp(full.health ? full.health.last_cloud_sync_at : null))
                 }
@@ -216,7 +216,7 @@ ColumnLayout {
         }
     }
 
-    // ---- wykres mocy na żywo -------------------------------------------------
+    // ---- live power chart -------------------------------------------------
 
     BarChart {
         id: liveChart
@@ -232,7 +232,7 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // ---- nawigacja: rok / miesiąc --------------------------------------------
+    // ---- navigation: year / month --------------------------------------------
 
     RowLayout {
         Layout.fillWidth: true
@@ -244,7 +244,7 @@ ColumnLayout {
             enabled: full.canPrevYear
             onClicked: full.shiftYearRequested(-1)
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: i18n("Poprzedni rok")
+            QQC2.ToolTip.text: i18n("Previous year")
         }
 
         QQC2.ToolButton {
@@ -258,7 +258,7 @@ ColumnLayout {
                 }
             }
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: full.isYearView ? i18n("Poprzedni rok") : i18n("Poprzedni miesiąc")
+            QQC2.ToolTip.text: full.isYearView ? i18n("Previous year") : i18n("Previous month")
         }
 
         QQC2.ToolButton {
@@ -270,8 +270,8 @@ ColumnLayout {
             onClicked: full.toggleViewModeRequested()
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: full.isYearView
-                ? i18n("Wróć do widoku miesiąca")
-                : i18n("Pokaż wszystkie miesiące w roku")
+                ? i18n("Back to month view")
+                : i18n("Show all months in the year")
         }
 
         QQC2.ToolButton {
@@ -285,7 +285,7 @@ ColumnLayout {
                 }
             }
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: full.isYearView ? i18n("Następny rok") : i18n("Następny miesiąc")
+            QQC2.ToolTip.text: full.isYearView ? i18n("Next year") : i18n("Next month")
         }
 
         QQC2.ToolButton {
@@ -294,11 +294,11 @@ ColumnLayout {
             enabled: full.canNextYear
             onClicked: full.shiftYearRequested(1)
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: i18n("Następny rok")
+            QQC2.ToolTip.text: i18n("Next year")
         }
     }
 
-    // ---- podsumowanie okresu -------------------------------------------------
+    // ---- period summary -------------------------------------------------
 
     ColumnLayout {
         Layout.fillWidth: true
@@ -312,8 +312,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 font.bold: true
                 text: full.activeSummary.totalKwh !== null
-                    ? i18n("Suma: %1", History.formatKwh(full.activeSummary.totalKwh))
-                    : i18n("Suma: brak danych")
+                    ? i18n("Total: %1", History.formatKwh(full.activeSummary.totalKwh))
+                    : i18n("Total: no data")
             }
 
             QQC2.Label {
@@ -332,12 +332,12 @@ ColumnLayout {
                 opacity: 0.75
                 text: {
                     if (full.activeSummary.averageKwh === null) {
-                        return i18n("Brak odczytów w tym okresie")
+                        return i18n("No readings in this period")
                     }
-                    const avgLabel = full.isYearView ? i18n("Śr./mies.") : i18n("Śr./dzień")
+                    const avgLabel = full.isYearView ? i18n("Avg/month") : i18n("Avg/day")
                     let line = avgLabel + ": " + History.formatKwh(full.activeSummary.averageKwh)
                     if (full.activeSummary.missing > 0) {
-                        line += " · " + i18n("brak: %1", full.activeSummary.missing)
+                        line += " · " + i18n("missing: %1", full.activeSummary.missing)
                     }
                     return line
                 }
@@ -357,7 +357,7 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // ---- główna zawartość: lista dni / lista miesięcy / stany ----------------
+    // ---- main content: day list / month list / states ----------------
 
     Item {
         Layout.fillWidth: true
@@ -369,16 +369,16 @@ ColumnLayout {
             width: parent.width - Kirigami.Units.largeSpacing * 2
             visible: !full.online
             icon.name: "network-disconnect"
-            text: i18n("Brak połączenia z backendem")
+            text: i18n("No connection to backend")
             explanation: full.errorText
             helpfulAction: Kirigami.Action {
-                text: i18n("Spróbuj ponownie")
+                text: i18n("Try again")
                 icon.name: "view-refresh"
                 onTriggered: full.refreshRequested()
             }
         }
 
-        // Ładowanie
+        // Loading
         ColumnLayout {
             anchors.centerIn: parent
             visible: full.online && (full.activeStatus === "loading" || full.activeStatus === "unknown")
@@ -392,38 +392,38 @@ ColumnLayout {
             QQC2.Label {
                 Layout.alignment: Qt.AlignHCenter
                 opacity: 0.75
-                text: i18n("Pobieranie danych z chmury…")
+                text: i18n("Fetching data from the cloud…")
             }
         }
 
-        // Błąd
+        // Error
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.largeSpacing * 2
             visible: full.online && full.activeStatus === "error"
             icon.name: "dialog-error"
-            text: i18n("Nie udało się pobrać danych")
+            text: i18n("Failed to fetch data")
             explanation: full.activeError
             helpfulAction: Kirigami.Action {
-                text: i18n("Spróbuj ponownie")
+                text: i18n("Try again")
                 icon.name: "view-refresh"
                 onTriggered: full.retryRequested()
             }
         }
 
-        // Pusty okres (brak żadnych danych w miesiącu/roku)
+        // Empty period (no data at all in the month/year)
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.largeSpacing * 2
             visible: full.online && full.activeStatus === "ok" && full.activeSummary.count === 0 && !full.isYearView
             icon.name: "view-calendar-month"
-            text: i18n("Brak danych dla tego miesiąca")
+            text: i18n("No data for this month")
             explanation: full.firstMonth
-                ? i18n("Dane dostępne od: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month))
+                ? i18n("Data available from: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month))
                 : ""
         }
 
-        // Widok miesiąca: lista dni
+        // Month view: day list
         QQC2.ScrollView {
             anchors.fill: parent
             visible: full.online && full.activeStatus === "ok" && !full.isYearView && full.activeSummary.count > 0
@@ -472,7 +472,7 @@ ColumnLayout {
                             text: modelData.weekday
                         }
 
-                        // Pasek proporcjonalny względem największego dnia miesiąca.
+                        // Bar proportional to the largest day of the month.
                         Item {
                             Layout.fillWidth: true
                             Layout.minimumWidth: Kirigami.Units.gridUnit * 2
@@ -508,7 +508,7 @@ ColumnLayout {
             }
         }
 
-        // Widok roku: 12 miesięcy do wyboru
+        // Year view: 12 months to choose from
         QQC2.ScrollView {
             anchors.fill: parent
             visible: full.online && full.activeStatus === "ok" && full.isYearView
@@ -576,7 +576,7 @@ ColumnLayout {
         }
     }
 
-    // ---- stopka: zakres danych i czas pobrania -------------------------------
+    // ---- footer: data range and fetch time -------------------------------
 
     RowLayout {
         Layout.fillWidth: true
@@ -590,13 +590,13 @@ ColumnLayout {
             text: {
                 if (full.rangeStatus === "ok") {
                     return full.firstMonth
-                        ? i18n("Dane od: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month))
-                        : i18n("Brak zapisanych danych")
+                        ? i18n("Data from: %1", History.monthTitle(full.firstMonth.year, full.firstMonth.month))
+                        : i18n("No saved data")
                 }
                 if (full.rangeStatus === "error") {
-                    return i18n("Nie udało się ustalić zakresu")
+                    return i18n("Failed to determine the range")
                 }
-                return i18n("Ustalanie zakresu…")
+                return i18n("Determining range…")
             }
         }
 
@@ -604,7 +604,7 @@ ColumnLayout {
             visible: full.activeStatus === "ok" && full.activeData && History.isNumber(full.activeData.fetched_at)
             font.pointSize: Kirigami.Theme.smallFont.pointSize
             opacity: 0.65
-            text: i18n("pobrano: %1",
+            text: i18n("fetched: %1",
                        full.formatTimestamp(full.activeData ? full.activeData.fetched_at : null))
         }
     }

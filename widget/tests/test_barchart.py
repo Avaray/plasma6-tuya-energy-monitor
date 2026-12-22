@@ -1,7 +1,7 @@
-"""Testy komponentu BarChart.qml bez ekranu (Qt offscreen).
+"""Headless tests of the BarChart.qml component (Qt offscreen).
 
-Wymagają PySide6 (widget/requirements-dev.txt); bez niego testy są pomijane.
-Sprawdzamy sam wykres, bo to jedyny element widgetu niezależny od Plasmy.
+Requires PySide6 (widget/requirements-dev.txt); without it the tests are skipped.
+We test the chart alone, as it is the only widget element independent of Plasma.
 """
 
 import os
@@ -14,11 +14,11 @@ os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
 pytest.importorskip("PySide6.QtQml")
 
-from PySide6.QtCore import QCoreApplication, QUrl  # noqa: E402
-from PySide6.QtGui import QGuiApplication  # noqa: E402
-from PySide6.QtQml import QQmlComponent, QQmlEngine  # noqa: E402
-from PySide6.QtQuick import QQuickItem  # noqa: E402
-from shiboken6 import getCppPointer, wrapInstance  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem
+from shiboken6 import getCppPointer, wrapInstance
 
 QML = (
     Path(__file__).resolve().parents[1]
@@ -33,16 +33,16 @@ def qapp():
 
 
 class Chart:
-    """Opakowanie na instancję BarChart: trzyma silnik QML przy życiu."""
+    """Wrapper around a BarChart instance: keeps the QML engine alive."""
 
     def __init__(self, qapp, **props):
         self.engine = QQmlEngine()
-        # Komponent musi żyć tak długo jak obiekt: jego usunięcie niszczy utworzone elementy.
+        # The component must live as long as the object: deleting it destroys created items.
         component = self.component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(QML)))
         assert component.status() == QQmlComponent.Status.Ready, component.errors()
         created = component.create()
         assert created is not None, component.errors()
-        # create() zwraca ogólny QObject; potrzebujemy QQuickItem, żeby przejść po dzieciach
+        # create() returns a generic QObject; we need a QQuickItem to walk the children
         self.item = wrapInstance(getCppPointer(created)[0], QQuickItem)
         self._created = created
         props.setdefault("width", 120)
@@ -95,7 +95,7 @@ def test_short_series_is_right_aligned(qapp):
 
 
 def test_only_the_last_bar_count_values_are_used_and_scaled(qapp):
-    # stara, wielka wartość spoza okna nie może wpływać na skalę
+    # an old, huge out-of-window value must not affect the scale
     chart = Chart(qapp, values=[9999, 1, 2, 3, 4], barCount=4)
     assert chart.heights() == [10, 20, 30, 40]
 
@@ -147,7 +147,7 @@ def test_bars_fit_in_the_width_and_use_green(qapp):
     bars = chart.bars()
     last = bars[-1]
     assert last.property("x") + last.property("width") <= 120 + 1e-6
-    assert chart.item.property("gap") == 1            # 120 / 12 = 10 px na słupek
+    assert chart.item.property("gap") == 1            # 120 / 12 = 10 px per bar
     assert all(b.property("color").name() == GREEN for b in bars)
 
 

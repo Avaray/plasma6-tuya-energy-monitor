@@ -1,6 +1,6 @@
-"""Testy logiki historii (contents/code/history.js) w silniku JS Qt, bez Plasmy.
+"""Tests of the history logic (contents/code/history.js) in the Qt JS engine, without Plasma.
 
-Wymagają PySide6 (widget/requirements-dev.txt); bez niego testy są pomijane.
+Requires PySide6 (widget/requirements-dev.txt); without it the tests are skipped.
 """
 
 import json
@@ -13,20 +13,20 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6.QtQml")
 
-from PySide6.QtQml import QJSEngine  # noqa: E402
+from PySide6.QtQml import QJSEngine
 
 JS = (
     Path(__file__).resolve().parents[1]
     / "org.example.energymonitor" / "contents" / "code" / "history.js"
 )
 NBSP = "\u00a0"
-TODAY = {"year": 2026, "month": 12, "day": 20}  # niedziela
+TODAY = {"year": 2026, "month": 12, "day": 20}  # Sunday
 
 
 @pytest.fixture(scope="module")
 def call():
     engine = QJSEngine()
-    # ".pragma library" jest składnią QML, a nie zwykłego JS, więc przy teście ją pomijamy
+    # ".pragma library" is QML syntax, not plain JS, so we strip it for the test
     result = engine.evaluate(JS.read_text(encoding="utf-8").replace(".pragma library", "", 1))
     assert not result.isError(), result.toString()
 
@@ -39,13 +39,25 @@ def call():
     return run
 
 
-# ---- daty i nawigacja -----------------------------------------------------------
+# ---- dates and navigation -----------------------------------------------------------
+
+
+def test_currency_list_matches_settings_dropdown():
+    engine = QJSEngine()
+    result = engine.evaluate(
+        JS.read_text(encoding="utf-8").replace(".pragma library", "", 1)
+        + "\nJSON.stringify(CURRENCIES)"
+    )
+    assert not result.isError(), result.toString()
+    assert json.loads(result.toString()) == [
+        "€", "$", "£", "CHF", "kr.", "Kč", "Ft.", "zł", "₺", "₴", "₸", "Rbl", "лв.",
+    ]
 
 
 def test_month_title_and_name(call):
-    assert call("monthTitle", 2026, 12) == "grudzień 2026"
-    assert call("monthTitle", 2027, 1) == "styczeń 2027"
-    assert call("monthName", 4) == "kwiecień"
+    assert call("monthTitle", 2026, 12) == "December 2026"
+    assert call("monthTitle", 2027, 1) == "January 2027"
+    assert call("monthName", 4) == "April"
 
 
 @pytest.mark.parametrize("year, month, expected", [(2026, 12, 31), (2026, 2, 28), (2024, 2, 29), (2026, 4, 30)])
@@ -71,31 +83,31 @@ def test_shift_month(call, year, month, delta, expected):
 def test_can_shift_month_respects_limits(call):
     low, high = {"year": 2025, "month": 11}, {"year": 2026, "month": 12}
     assert call("canShiftMonth", 2026, 12, -1, low, high) is True
-    assert call("canShiftMonth", 2026, 12, 1, low, high) is False    # za max
-    assert call("canShiftMonth", 2025, 11, -1, low, high) is False   # za min
-    assert call("canShiftMonth", 2026, 12, -12, low, high) is True   # rok wstecz
-    assert call("canShiftMonth", 2026, 12, 1, None, None) is True    # bez ograniczeń
+    assert call("canShiftMonth", 2026, 12, 1, low, high) is False    # past max
+    assert call("canShiftMonth", 2025, 11, -1, low, high) is False   # past min
+    assert call("canShiftMonth", 2026, 12, -12, low, high) is True   # a year back
+    assert call("canShiftMonth", 2026, 12, 1, None, None) is True    # no limits
 
 
 def test_weekday_name(call):
-    assert call("weekdayName", 2026, 12, 20) == "nd"
-    assert call("weekdayName", 2026, 12, 21) == "pn"
-    assert call("weekdayName", 2026, 12, 24) == "cz"
+    assert call("weekdayName", 2026, 12, 20) == "Su"
+    assert call("weekdayName", 2026, 12, 21) == "Mo"
+    assert call("weekdayName", 2026, 12, 24) == "Th"
 
 
-# ---- formatowanie ---------------------------------------------------------------
+# ---- formatting ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "kwh, expected",
     [
-        (3.12, f"3,12{NBSP}kWh"),
-        (0, f"0,00{NBSP}kWh"),
-        (0.04, f"0,04{NBSP}kWh (40{NBSP}Wh)"),
-        (0.1, f"0,10{NBSP}kWh"),
-        (1234.5, f"1{NBSP}234,50{NBSP}kWh"),
-        (1.005, f"1,01{NBSP}kWh"),
-        (None, "brak danych"),
+        (3.12, f"3.12{NBSP}kWh"),
+        (0, f"0.00{NBSP}kWh"),
+        (0.04, f"0.04{NBSP}kWh (40{NBSP}Wh)"),
+        (0.1, f"0.10{NBSP}kWh"),
+        (1234.5, f"1{NBSP}234.50{NBSP}kWh"),
+        (1.005, f"1.01{NBSP}kWh"),
+        (None, "no data"),
     ],
 )
 def test_format_kwh(call, kwh, expected):
@@ -105,10 +117,10 @@ def test_format_kwh(call, kwh, expected):
 @pytest.mark.parametrize(
     "value, symbol, expected",
     [
-        (4.056, "zł", f"4,06{NBSP}zł"),
-        (0, "zł", f"0,00{NBSP}zł"),
-        (1234567.891, "zł", f"1{NBSP}234{NBSP}567,89{NBSP}zł"),
-        (12.5, "", "12,50"),
+        (4.056, "zł", f"4.06{NBSP}zł"),
+        (0, "zł", f"0.00{NBSP}zł"),
+        (1234567.891, "zł", f"1{NBSP}234{NBSP}567.89{NBSP}zł"),
+        (12.5, "", "12.50"),
         (None, "zł", "—"),
     ],
 )
@@ -125,7 +137,7 @@ def test_day_cost(call, kwh, price, expected):
     assert call("dayCost", kwh, price) == expected
 
 
-# ---- wiersze dni ----------------------------------------------------------------
+# ---- day rows ----------------------------------------------------------------
 
 
 def day(date, kwh):
@@ -137,9 +149,9 @@ def test_current_month_rows_stop_at_today(call):
     rows = call("buildRows", 2026, 12, days, 1.3, TODAY)
     assert [r["day"] for r in rows] == list(range(1, 21))
     by_day = {r["day"]: r for r in rows}
-    assert by_day[17] == {"date": "2026-12-17", "day": 17, "weekday": "cz",
+    assert by_day[17] == {"date": "2026-12-17", "day": 17, "weekday": "Th",
                           "kwh": 3.0, "cost": 3.9, "hasData": True, "isToday": False}
-    assert by_day[20]["isToday"] is True and by_day[20]["weekday"] == "nd"
+    assert by_day[20]["isToday"] is True and by_day[20]["weekday"] == "Su"
     assert sum(1 for r in rows if r["isToday"]) == 1
 
 
@@ -170,16 +182,16 @@ def test_rows_without_valid_price_have_no_cost(call):
     assert rows[0]["kwh"] == 2.0 and rows[0]["cost"] is None
 
 
-# ---- podsumowania ---------------------------------------------------------------
+# ---- summaries ---------------------------------------------------------------
 
 
 def test_summarize_month(call):
     days = [day("2026-12-01", 0.1), day("2026-12-02", 0.2), day("2026-12-03", 5.0), day("2026-12-05", 0)]
     rows = call("buildRows", 2026, 12, days, 1.3, {"year": 2026, "month": 12, "day": 5})
     summary = call("summarize", rows, 1.3)
-    assert summary["totalKwh"] == 5.3                  # 0,1 + 0,2 + 5 bez błędów zmiennoprzecinkowych
-    assert summary["totalCost"] == 6.89                # 5,3 * 1,3, a nie suma zaokrąglonych dni
-    assert summary["count"] == 4 and summary["missing"] == 1   # brak danych tylko 4 grudnia
+    assert summary["totalKwh"] == 5.3                  # 0.1 + 0.2 + 5 without floating-point errors
+    assert summary["totalCost"] == 6.89                # 5.3 * 1.3, not the sum of rounded days
+    assert summary["count"] == 4 and summary["missing"] == 1   # only 4 December has no data
     assert summary["averageKwh"] == 1.33
     assert summary["peak"]["date"] == "2026-12-03"
 
@@ -204,7 +216,7 @@ def test_summarize_without_price_keeps_energy(call):
     assert summary["totalKwh"] == 2.0 and summary["totalCost"] is None
 
 
-# ---- widok roczny ---------------------------------------------------------------
+# ---- year view ---------------------------------------------------------------
 
 
 def months(values):
@@ -213,9 +225,9 @@ def months(values):
 
 def test_year_rows_mark_current_and_future_months(call):
     rows = call("buildYearRows", 2026, months({3: 40.0, 11: 62.5, 12: 20.0}), 1.0, TODAY)
-    assert len(rows) == 12 and rows[0]["name"] == "styczeń" and rows[11]["name"] == "grudzień"
+    assert len(rows) == 12 and rows[0]["name"] == "January" and rows[11]["name"] == "December"
     assert [r["isCurrent"] for r in rows].count(True) == 1 and rows[11]["isCurrent"] is True
-    assert not any(r["isFuture"] for r in rows)              # grudzień to ostatni miesiąc roku
+    assert not any(r["isFuture"] for r in rows)              # December is the last month of the year
     assert rows[0]["hasData"] is False and rows[0]["cost"] is None
     assert rows[2]["cost"] == 40.0
 
@@ -234,5 +246,5 @@ def test_summarize_year_ignores_future_months_in_missing_count(call):
     rows = call("buildYearRows", 2026, months({1: 10.0, 2: 20.0, 6: 5.0}), 1.0, today)
     summary = call("summarize", rows, 1.0)
     assert summary["totalKwh"] == 35.0 and summary["count"] == 3
-    assert summary["missing"] == 3                       # marzec, kwiecień, maj; przyszłe się nie liczą
+    assert summary["missing"] == 3                       # March, April, May; future months do not count
     assert summary["peak"]["month"] == 2

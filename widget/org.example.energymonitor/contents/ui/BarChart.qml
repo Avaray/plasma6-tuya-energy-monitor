@@ -1,12 +1,12 @@
 /*
-    Wykres słupkowy bez zależności od Plasmy (tylko QtQuick), dzięki czemu
-    da się go testować poza Plasmą (widget/tests/).
+    Bar chart with no Plasma dependencies (QtQuick only), so it can be
+    tested outside Plasma (widget/tests/).
 
-    Zasady:
-    - słupki rysują ostatnie `barCount` wartości; brakujące na początku są puste,
-      więc wykres jest dosunięty do prawej,
-    - najwyższy słupek z widocznego okna sięga pełnej wysokości, a zero to brak słupka,
-    - wartości nieliczbowe i ujemne traktujemy jak zero.
+    Rules:
+    - bars draw the last `barCount` values; missing leading ones are empty,
+      so the chart is right-aligned,
+    - the tallest bar in the visible window reaches full height, and zero means no bar,
+    - non-numeric and negative values are treated as zero.
 */
 pragma ComponentBehavior: Bound
 
@@ -15,15 +15,15 @@ import QtQuick
 Item {
     id: chart
 
-    // Liczby >= 0 od najstarszej do najnowszej.
+    // Numbers >= 0 from oldest to newest.
     property var values: []
     property int barCount: 12
-    // Stała skala w watach (0 = automatycznie maksimum z widocznego okna).
+    // Fixed scale in watts (0 = automatic maximum from the visible window).
     property real maxPower: 0
-    // Jedyne miejsce, w którym ustalamy kolor słupków (jasna zieleń).
+    // The only place where we set the bar color (light green).
     property color barColor: "#6EE06E"
 
-    // Wartości widocznego okna: zawsze dokładnie `barCount` liczb >= 0.
+    // Visible-window values: always exactly `barCount` numbers >= 0.
     readonly property var visibleValues: {
         const count = Math.max(1, barCount)
         const source = values ? values : []
@@ -46,7 +46,7 @@ Item {
 
     readonly property real scaleMax: maxPower > 0 ? maxPower : maxValue
 
-    // Przy wąskim wykresie rezygnujemy z odstępów, żeby słupki nie znikły.
+    // For a narrow chart we drop the gaps so the bars do not vanish.
     readonly property real gap: visibleValues.length > 0 && width / visibleValues.length >= 3 ? 1 : 0
     readonly property real barWidth: visibleValues.length > 0
         ? Math.max(0, (width - gap * (visibleValues.length - 1)) / visibleValues.length)
