@@ -326,25 +326,15 @@ KCMUtils.SimpleKCM {
             }
         }
 
-        // Plain rectangle+label instead of Kirigami.InlineMessage: inside
+        // Plain warning-colored label instead of Kirigami.InlineMessage: inside
         // FormLayout the InlineMessage stretched vertically (its animated
         // implicit-height management fights the layout-assigned height).
-        Rectangle {
+        QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
             visible: savePasswordCheck.checked || passwordField.text.length > 0
-            radius: Kirigami.Units.smallSpacing
-            color: Qt.rgba(0.91, 0.64, 0.24, 0.16)
-            border.color: Qt.rgba(0.91, 0.64, 0.24, 0.6)
-            border.width: 1
-            implicitHeight: passwordWarningLabel.implicitHeight + Kirigami.Units.smallSpacing * 2
-
-            QQC2.Label {
-                id: passwordWarningLabel
-
-                anchors.fill: parent
-                anchors.margins: Kirigami.Units.smallSpacing
-                wrapMode: Text.WordWrap
-                text: History.tr(page.cfg_language, "Warning: the checked password will be saved in the widget configuration as plain text. Any local process and any backup of the user profile will be able to read it. Without the check, the password goes only to the backend KWallet and the field will be cleared.")
-            }
+            color: Kirigami.Theme.neutralTextColor
+            wrapMode: Text.WordWrap
+            text: History.tr(page.cfg_language, "Warning: the checked password will be saved in the widget configuration as plain text. Any local process and any backup of the user profile will be able to read it. Without the check, the password goes only to the backend KWallet and the field will be cleared.")
         }
 
         QQC2.CheckBox {
@@ -371,6 +361,7 @@ KCMUtils.SimpleKCM {
         }
 
         QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
             wrapMode: Text.WordWrap
             visible: page.backendStatusText.length > 0
             color: page.backendStatusOk ? Kirigami.Theme.positiveTextColor
@@ -379,6 +370,7 @@ KCMUtils.SimpleKCM {
         }
 
         QQC2.Label {
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
             wrapMode: Text.WordWrap
             opacity: 0.75
             text: History.tr(page.cfg_language, "Changing the address, login or password in the fields above sends nothing — click “Save to backend”.")
