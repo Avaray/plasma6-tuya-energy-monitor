@@ -1,19 +1,21 @@
-# Moduł `tuya`
+# `tuya` module
 
-Warstwa logowania i podpisywania zapytań do mobilnego API Tuya, skopiowana z
-`ha-ledvance-tuya-resync-localkey/pyscript_modules/tuya/` (licencja MIT, zob.
-`LICENSE` w tym katalogu).
+Login and request-signing layer for the Tuya mobile API, copied from
+`ha-ledvance-tuya-resync-localkey/pyscript_modules/tuya/` (MIT license, see
+`LICENSE` in this directory).
 
-Zastosowane dostosowania względem oryginału:
-- importy względne (`from .const import ...`, `from .exceptions import ...`),
-- strefa czasowa `Europe/Warsaw` (docs/TUYA_API.md §4),
-- kod kraju `48` przekazywany z zewnątrz przez konstruktor `TuyaAPI(..., country_code=48)`,
-- `_handle()` w `api.py` przekazuje `errorCode` i `errorMsg` w treści wyjątku
-  (`InvalidUserSession`, `InvalidAuthentication`, `ValueError`) oraz bezpiecznie
-  obsługuje nieoczekiwane odpowiedzi (brak pól / nie-słownik), dzięki czemu
-  `cloud.py` potrafi rozpoznać `REQUEST_TOO_FREQUENTLY`, `API_NOT_FOUND`,
-  `ILLEGAL_ACCESS` i `USER_PASSWD_WRONG`,
-- `_api()` używa `timeout=15.0` (parametr konstruktora `TuyaAPI`) i przekazuje
-  dalej `InvalidUserSession`, gdy `do_not_relogin=True` (zamiast zwracać `None`).
+Adaptations relative to the original:
 
-Sprawdzenie połączenia z prawdziwą chmurą: `scripts/dev.sh probe-cloud`.
+- relative imports (`from .const import ...`, `from .exceptions import ...`),
+- `Europe/Warsaw` timezone (docs/TUYA_API.md §4),
+- country code `48` passed in from outside via the `TuyaAPI(..., country_code=48)`
+  constructor,
+- `_handle()` in `api.py` forwards `errorCode` and `errorMsg` in the exception
+  message (`InvalidUserSession`, `InvalidAuthentication`, `ValueError`) and
+  safely handles unexpected responses (missing fields / non-dict), so that
+  `cloud.py` can recognize `REQUEST_TOO_FREQUENTLY`, `API_NOT_FOUND`,
+  `ILLEGAL_ACCESS` and `USER_PASSWD_WRONG`,
+- `_api()` uses `timeout=15.0` (`TuyaAPI` constructor parameter) and propagates
+  `InvalidUserSession` when `do_not_relogin=True` (instead of returning `None`).
+
+Check the connection to the real cloud with: `scripts/dev.sh probe-cloud`.

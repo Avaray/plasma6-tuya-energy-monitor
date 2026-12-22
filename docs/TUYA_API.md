@@ -1,67 +1,67 @@
-# Pobieranie zużycia energii z gniazdka LEDVANCE / Tuya
+# Retrieving energy consumption from a LEDVANCE / Tuya smart plug
 
-Dokumentacja dla osoby rozwijającej projekt zdobywania danych o zużyciu energii w domu i obliczania jej kosztów.
+Documentation for a person developing a project to obtain household energy consumption data and calculate its cost.
 
-Projekt korzysta z **nieoficjalnego mobilnego API Tuya**, tego samego, z którego korzysta aplikacja LEDVANCE SMART+. Dzięki temu dane historyczne (godziny, dni, miesiące, rok, suma całkowita) pobieramy z chmury Tuya, bez konieczności ciągłego lokalnego pomiaru i bez własnego loggera działającego 24/7.
+The project uses the **unofficial Tuya mobile API**, the same one used by the LEDVANCE SMART+ app. Thanks to this, historical data (hours, days, months, year, grand total) is retrieved from the Tuya cloud, without the need for continuous local measurement and without a dedicated logger running 24/7.
 
-> Uwaga: to nie jest oficjalne API producenta. Nazwy akcji, limity i sposób logowania mogą się zmienić bez zapowiedzi. Kod trzeba traktować jako integrację nieoficjalną i odporną na błędy sieci oraz limity zapytań.
+> Note: this is not the manufacturer's official API. Action names, limits and the login method may change without notice. The code must be treated as an unofficial integration, robust against network errors and query limits.
 
 ---
 
-## 1. Co udało się ustalić
+## 1. What has been established
 
-### Urządzenie
+### The device
 
-- Testowane urządzenie: **LEDVANCE AC28208** (smart plug z pomiarem energii).
-- Urządzenie jest sparowane z aplikacją LEDVANCE SMART+ i działa w sieci domowej.
-- Do pobierania statystyk z chmury potrzebny jest głównie `devId` urządzenia.
-- Adres IP w sieci lokalnej i `local_key` są potrzebne tylko do komunikacji lokalnej (np. TinyTuya), **nie są potrzebne** do pobierania statystyk z chmury.
+- Tested device: **LEDVANCE AC28208** (smart plug with energy metering).
+- The device is paired with the LEDVANCE SMART+ app and operates on the home network.
+- Retrieving statistics from the cloud mainly requires the device's `devId`.
+- The IP address on the local network and the `local_key` are only needed for local communication (e.g. TinyTuya); they are **not needed** to retrieve statistics from the cloud.
 
-### Gdzie są dane historyczne
+### Where the historical data lives
 
-- Historia zużycia **nie jest przechowywana w samym gniazdku**.
-- Gniazdko raportuje przyrosty energii do chmury Tuya.
-- Aplikacja mobilna pobiera wykresy i sumy z chmury przez mobilne API.
-- Dlatego po zalogowaniu na konto LEDVANCE/Tuya możemy pobrać te same statystyki programowo.
+- Consumption history **is not stored in the plug itself**.
+- The plug reports energy increments to the Tuya cloud.
+- The mobile app downloads charts and totals from the cloud via the mobile API.
+- Therefore, after logging in to a LEDVANCE/Tuya account, we can retrieve the same statistics programmatically.
 
-### Najważniejszy parametr: DP 17
+### The most important parameter: DP 17
 
-W urządzeniu Tuya dane są opisane jako tzw. Data Points (DP).
+In a Tuya device, data is described as so-called Data Points (DPs).
 
-Dla tego gniazdka:
+For this plug:
 
-| DP | Znaczenie | Uwagi |
+| DP | Meaning | Notes |
 |---:|---|---|
-| 1 | włącz / wyłącz | stan przekaźnika |
-| 17 | `add_ele` | przyrost energii raportowany do chmury; to ten DP używamy w statystykach |
-| 18 | prąd | odczyt lokalny; potwierdzona skala `mA` (`/ 1000`, np. `146` → `0,146 A`) |
-| 19 | moc | odczyt lokalny; potwierdzona skala `0,1 W` (`/ 10`, np. `265` → `26,5 W`) |
-| 20 | napięcie | odczyt lokalny; potwierdzona skala `0,1 V` (`/ 10`, np. `2428` → `242,8 V`); gniazdko potrafi wysłać częściową odpowiedź bez DP 20 (tylko zmienione DP) |
+| 1 | on / off | relay state |
+| 17 | `add_ele` | energy increment reported to the cloud; this is the DP used in the statistics |
+| 18 | current | local read-out; confirmed scale `mA` (`/ 1000`, e.g. `146` → `0.146 A`) |
+| 19 | power | local read-out; confirmed scale `0.1 W` (`/ 10`, e.g. `265` → `26.5 W`) |
+| 20 | voltage | local read-out; confirmed scale `0.1 V` (`/ 10`, e.g. `2428` → `242.8 V`); the plug can send a partial response without DP 20 (only changed DPs) |
 
-W statystykach chmurowych używamy:
+In the cloud statistics we use:
 
 ```python
 "dpId": 17
 "type": "sum"
 ```
 
-Wyniki statystyk są zwracane w **kWh**, jako stringi, np. `"0.04"`, czyli 0,04 kWh = 40 Wh.
+Statistics results are returned in **kWh**, as strings, e.g. `"0.04"`, i.e. 0.04 kWh = 40 Wh.
 
-Ważna konsekwencja: chmura zaokrągla wyniki do `0.01 kWh`, czyli **10 Wh**. Przy małym obciążeniu, np. 20-40 W, dane godzinowe będą skakać grubymi krokami. Do raportów dziennych, tygodniowych i miesięcznych to wystarcza. Do dokładnego pomiaru co kilka sekund potrzebny byłby osobny pomiar lokalny.
+An important consequence: the cloud rounds results to `0.01 kWh`, i.e. **10 Wh**. With a small load, e.g. 20-40 W, hourly data will jump in coarse steps. That is sufficient for daily, weekly and monthly reports. Exact measurement every few seconds would require a separate local measurement.
 
 ---
 
-## 2. Które pliki z repozytorium są potrzebne
+## 2. Which repository files are needed
 
-Bazą jest repozytorium:
+The basis is the repository:
 
 ```text
 https://github.com/FlagX/ha-ledvance-tuya-resync-localkey
 ```
 
-Nie potrzebujemy całego repozytorium do samego pobierania statystyk. Potrzebna jest tylko warstwa logowania i podpisywania zapytań do mobilnego API Tuya.
+We do not need the entire repository just to retrieve statistics. Only the login and request-signing layer for the Tuya mobile API is needed.
 
-### Pliki wymagane
+### Required files
 
 ```text
 pyscript_modules/
@@ -72,33 +72,33 @@ pyscript_modules/
     exceptions.py
 ```
 
-Znaczenie plików:
+Purpose of the files:
 
-| Plik | Po co jest |
+| File | What it is for |
 |---|---|
-| `pyscript_modules/tuya/api.py` | główna klasa `TuyaAPI`; logowanie, podpisywanie zapytań HMAC, obsługa sesji, metoda `_api()` |
-| `pyscript_modules/tuya/const.py` | stałe: endpoint API, client ID, secret key aplikacji OEM, user agent, kod kraju, device ID aplikacji |
-| `pyscript_modules/tuya/exceptions.py` | wyjątki używane przez `api.py`, np. błędne logowanie i wygasła sesja |
-| `pyscript_modules/tuya/__init__.py` | plik pakietu Pythona; zostawić, nawet jeśli pusty |
+| `pyscript_modules/tuya/api.py` | the main `TuyaAPI` class; login, HMAC request signing, session handling, the `_api()` method |
+| `pyscript_modules/tuya/const.py` | constants: API endpoint, client ID, OEM app secret key, user agent, country code, app device ID |
+| `pyscript_modules/tuya/exceptions.py` | exceptions used by `api.py`, e.g. failed login and expired session |
+| `pyscript_modules/tuya/__init__.py` | Python package file; leave it in place even if empty |
 
-### Pliki opcjonalne / pomocnicze
+### Optional / helper files
 
-| Plik | Czy potrzebny |
+| File | Whether needed |
 |---|---|
-| `print-local-keys.py` | opcjonalny; przydatny do odkrycia urządzeń na koncie, ich `devId` oraz `local_key` |
-| `energia_wszystko.py` | nasz skrypt raportujący; generuje pliki `dzis.txt`, `wczoraj.txt`, `tydzien.txt`, `miesiac.txt`, `rok.txt`, `total.txt` |
-| `statystyki.py` | skrypt testowy do sprawdzania pojedynczych akcji API |
-| `energia.py` | wcześniejsza wersja raportu dla jednego okresu; przy częstym uruchamianiu może powodować limit logowania |
+| `print-local-keys.py` | optional; useful for discovering devices on the account, their `devId` and `local_key` |
+| `energia_wszystko.py` | our reporting script; generates the files `dzis.txt`, `wczoraj.txt`, `tydzien.txt`, `miesiac.txt`, `rok.txt`, `total.txt` |
+| `statystyki.py` | test script for checking individual API actions |
+| `energia.py` | earlier version of the report for a single period; when run frequently it may trigger the login limit |
 
-### Pliki niepotrzebne do statystyk
+### Files not needed for statistics
 
-| Plik / katalog | Dlaczego nie |
+| File / directory | Why not |
 |---|---|
-| `pyscript/sync_tuya_keys.py` | to integracja pod Home Assistant / pyscript; nie jest potrzebna do samodzielnego skryptu |
-| pliki związane wyłącznie z Home Assistant | projekt raportów działa jako zwykły skrypt Python |
-| lokalny logger CSV | niepotrzebny, jeśli wystarczą statystyki z chmury |
+| `pyscript/sync_tuya_keys.py` | this is an integration for Home Assistant / pyscript; not needed for a standalone script |
+| files related exclusively to Home Assistant | the reports project runs as a plain Python script |
+| local CSV logger | unnecessary if the cloud statistics are sufficient |
 
-### Minimalna struktura projektu
+### Minimal project structure
 
 ```text
 projekt-energii/
@@ -112,7 +112,7 @@ projekt-energii/
       exceptions.py
 ```
 
-Opcjonalnie, do pierwszego rozpoznania urządzeń:
+Optionally, for initial device discovery:
 
 ```text
   print-local-keys.py
@@ -120,145 +120,145 @@ Opcjonalnie, do pierwszego rozpoznania urządzeń:
 
 ---
 
-## 3. Wymagania
+## 3. Requirements
 
 - Python 3
-- konto LEDVANCE SMART+ / Tuya z dodanym gniazdkiem
-- dostęp do internetu
-- biblioteki Python:
+- a LEDVANCE SMART+ / Tuya account with the plug added
+- internet access
+- Python libraries:
   - `requests`
   - `pycryptodome`
 
-Instalacja bez venv, tak jak było robione w projekcie:
+Installation without a venv, as was done in the project:
 
 ```bash
 pip3 install --break-system-packages requests pycryptodome
 ```
 
-Jeśli projekt będzie rozwijany dalej przez inne osoby, warto rozważyć normalne środowisko wirtualne, ale obecny sposób działania tego nie wymaga.
+If the project is to be developed further by other people, it is worth considering a proper virtual environment, but the current way of working does not require one.
 
 ---
 
-## 4. Konfiguracja
+## 4. Configuration
 
-### Dane logowania
+### Login credentials
 
-Skrypt czyta dane logowania ze zmiennych środowiskowych:
+The script reads login credentials from environment variables:
 
 ```bash
-export LEDVANCE_USERNAME="twoj@email"
-export LEDVANCE_PASSWORD="twoje-haslo"
+export LEDVANCE_USERNAME="your@email"
+export LEDVANCE_PASSWORD="your-password"
 ```
 
-Można je dopisać do `~/.bashrc`, a potem przeładować:
+They can be appended to `~/.bashrc`, and then reload that file:
 
 ```bash
 . ~/.bashrc
 ```
 
-Jeśli zmienne nie są ustawione, skrypt zapyta o email i hasło interaktywnie.
+If the variables are not set, the script will ask for the email and password interactively.
 
-> Nie commituj prawdziwego hasła, `local_key` ani innych sekretów do repozytorium.
+> Do not commit a real password, `local_key` or other secrets to the repository.
 
-### Kod kraju
+### Country code
 
-W oryginalnym `const.py` jest:
+In the original `const.py` there is:
 
 ```python
 TUYA_COUNTRY_CODE = 43
 ```
 
-To kod Austrii. Dla Polski używamy **48**. W naszych skryptach przekazujemy to wprost do konstruktora:
+That is the code for Austria. For Poland we use **48**. In our scripts we pass it directly to the constructor:
 
 ```python
 api = TuyaAPI(username, password, country_code=48)
 ```
 
-Dzięki temu nie trzeba modyfikować biblioteki tylko dla kodu kraju.
+Thanks to this there is no need to modify the library just for the country code.
 
-### Strefa czasowa
+### Time zone
 
-W `api.py` oryginalnie występuje strefa:
+In the original `api.py` there is the following time zone:
 
 ```text
 America/Sao_Paulo
 ```
 
-Zmieniliśmy ją na:
+We changed it to:
 
 ```bash
 sed -i 's#America/Sao_Paulo#Europe/Warsaw#' pyscript_modules/tuya/api.py
 ```
 
-W testach godziny i tak wychodziły zgodne z czasem polskim, prawdopodobnie serwer bierze strefę urządzenia/konta, ale `Europe/Warsaw` jest poprawniejszą wartością dla tego projektu.
+In tests, the hours came out consistent with Polish time anyway, probably because the server takes the device/account time zone, but `Europe/Warsaw` is the more correct value for this project.
 
-### ID urządzenia
+### Device ID
 
-W skryptach trzeba ustawić `DEV_ID`, czyli identyfikator gniazdka w chmurze Tuya:
+In the scripts you need to set `DEV_ID`, i.e. the identifier of the plug in the Tuya cloud:
 
 ```python
-DEV_ID = "TU_WPISZ_DEV_ID_GNIAZDKA"
+DEV_ID = "ENTER_YOUR_PLUG_DEV_ID_HERE"
 ```
 
-`devId` można znaleźć m.in. przez `print-local-keys.py`, który po zalogowaniu listuje urządzenia na koncie.
+`devId` can be found, among other ways, with `print-local-keys.py`, which after logging in lists the devices on the account.
 
 ---
 
-## 5. Jak działa biblioteka
+## 5. How the library works
 
-Najważniejsza klasa to `TuyaAPI` z pliku:
+The most important class is `TuyaAPI` from the file:
 
 ```python
 from pyscript_modules.tuya.api import TuyaAPI
 ```
 
-Tworzenie obiektu i logowanie:
+Creating the object and logging in:
 
 ```python
 api = TuyaAPI(username, password, country_code=48)
 api.login()
 ```
 
-Po zalogowaniu biblioteka przechowuje identyfikator sesji (`sid`) i dokleja go do kolejnych zapytań.
+After logging in, the library stores the session identifier (`sid`) and appends it to subsequent queries.
 
-Do wywoływania akcji mobilnego API używamy metody:
+To call actions of the mobile API we use the method:
 
 ```python
 wynik = api._api({"action": "NAZWA_AKCJI"}, dane_jako_slownik)
 ```
 
-Metoda `_api()`:
+The `_api()` method:
 
-1. zamienia `action` na parametr `a`,
-2. dobiera wersję API dla akcji albo używa wersji domyślnej,
-3. dokleja parametry aplikacji mobilnej, np. `clientId`, `deviceId`, `appVersion`, `timeZoneId`,
-4. dokleja `sid`, jeśli zapytanie wymaga zalogowania,
-5. podpisuje zapytanie,
-6. wysyła `POST` na endpoint:
+1. converts `action` to the parameter `a`,
+2. selects the API version for the action or uses the default version,
+3. appends the mobile app parameters, e.g. `clientId`, `deviceId`, `appVersion`, `timeZoneId`,
+4. appends `sid` if the query requires logging in,
+5. signs the query,
+6. sends a `POST` to the endpoint:
 
 ```text
 https://a1.tuyaeu.com/api.json
 ```
 
-7. jeśli sesja wygasła, próbuje zalogować się ponownie.
+7. if the session has expired, it tries to log in again.
 
-Endpoint `a1.tuyaeu.com` jest europejski. Dla innych regionów Tuya używa innych hostów, ale ten projekt działa na koncie europejskim.
+The `a1.tuyaeu.com` endpoint is the European one. For other regions Tuya uses other hosts, but this project works on a European account.
 
 ---
 
-## 6. Akcje API do statystyk energii
+## 6. API actions for energy statistics
 
-Wszystkie poniższe akcje dotyczą `dpId = 17` i `type = "sum"`.
+All of the following actions concern `dpId = 17` and `type = "sum"`.
 
-### Suma całkowita
+### Grand total
 
-Akcja:
+Action:
 
 ```text
 tuya.m.dp.stat.total
 ```
 
-Parametry:
+Parameters:
 
 ```python
 {
@@ -268,7 +268,7 @@ Parametry:
 }
 ```
 
-Przykładowa odpowiedź:
+Example response:
 
 ```json
 {
@@ -277,17 +277,17 @@ Przykładowa odpowiedź:
 }
 ```
 
-Interpretacja: od początku zebrano `0.04 kWh`.
+Interpretation: `0.04 kWh` has been collected since the beginning.
 
-### Dni w zakresie dat
+### Days in a date range
 
-Akcja:
+Action:
 
 ```text
 tuya.m.dp.stat.days.list
 ```
 
-Parametry:
+Parameters:
 
 ```python
 {
@@ -299,9 +299,9 @@ Parametry:
 }
 ```
 
-Format dat: `YYYYMMDD`.
+Date format: `YYYYMMDD`.
 
-Przykładowa odpowiedź:
+Example response:
 
 ```json
 {
@@ -311,23 +311,23 @@ Przykładowa odpowiedź:
 }
 ```
 
-Uwagi:
+Notes:
 
-- `days` i `values` są listami o tej samej długości.
-- Dni bez danych mogą nie wystąpić w odpowiedzi.
-- Jeśli urządzenie zostało dodane dziś, wcześniejsze dni mogą być puste albo nieobecne.
-- Do raportu tygodniowego pobieramy ostatnie 7 dni jako zakres dat.
-- Do raportu miesięcznego pobieramy zakres od pierwszego dnia miesiąca do dziś.
+- `days` and `values` are lists of the same length.
+- Days with no data may not appear in the response.
+- If the device was added today, earlier days may be empty or absent.
+- For the weekly report we download the last 7 days as a date range.
+- For the monthly report we download the range from the first day of the month to today.
 
-### Godziny dla jednego dnia
+### Hours for a single day
 
-Akcja:
+Action:
 
 ```text
 tuya.m.dp.rang.stat.hour.list
 ```
 
-Parametry:
+Parameters:
 
 ```python
 {
@@ -339,7 +339,7 @@ Parametry:
 }
 ```
 
-Przykładowa odpowiedź:
+Example response:
 
 ```json
 {
@@ -348,24 +348,24 @@ Przykładowa odpowiedź:
 }
 ```
 
-Interpretacja kluczy:
+Interpretation of the keys:
 
 ```text
-2026122014 = 2026-12-20, godzina 14:00
-2026122015 = 2026-12-20, godzina 15:00
+2026122014 = 2026-12-20, hour 14:00
+2026122015 = 2026-12-20, hour 15:00
 ```
 
-Uwaga o zaokrągleniach: suma godzin może minimalnie różnić się od sumy dziennej, np. godziny `0.02 + 0.03 = 0.05`, a dzień `0.04`. To efekt zaokrąglania każdej wartości do `0.01 kWh`.
+Note on rounding: the sum of the hours may differ slightly from the daily sum, e.g. hours `0.02 + 0.03 = 0.05`, while the day is `0.04`. This is the effect of rounding each value to `0.01 kWh`.
 
-### Miesiące w zakresie
+### Months in a range
 
-Akcja:
+Action:
 
 ```text
 tuya.m.dp.rang.stat.month.list
 ```
 
-Parametry:
+Parameters:
 
 ```python
 {
@@ -378,9 +378,9 @@ Parametry:
 }
 ```
 
-Format miesięcy: `YYYYMM`.
+Month format: `YYYYMM`.
 
-Przykładowa odpowiedź:
+Example response:
 
 ```json
 {
@@ -393,67 +393,67 @@ Przykładowa odpowiedź:
 }
 ```
 
-Do raportu rocznego pobieramy miesiące od stycznia do grudnia bieżącego roku i pomijamy miesiące zerowe w wydruku, ale wliczamy je do sumy.
+For the yearly report we download the months from January to December of the current year and skip zero months in the printout, but include them in the sum.
 
-Potwierdzone na prawdziwym koncie (`probe-cloud`, 2026-12-21): pole `min` wskazuje pierwszy miesiąc z danymi (`"202612"`), natomiast wszystkie wcześniejsze miesiące w `result` mają wartość `"0"`.
+Confirmed on a real account (`probe-cloud`, 2026-12-21): the `min` field indicates the first month with data (`"202612"`), whereas all earlier months in `result` have the value `"0"`.
 
 ---
 
-## 7. Jak liczyć zużycie i koszt
+## 7. How to calculate consumption and cost
 
-API zwraca energię w **kWh** jako string. Najpierw konwertujemy na `float`:
+The API returns energy in **kWh** as a string. First convert it to `float`:
 
 ```python
 kwh = float(wartosc_z_api)
 ```
 
-Przeliczenie na Wh:
+Conversion to Wh:
 
 ```python
 wh = kwh * 1000
 ```
 
-Koszt:
+Cost:
 
 ```python
 koszt_pln = kwh * cena_za_kwh
 ```
 
-Przykład: cena `1.30 PLN/kWh`, zużycie `0.04 kWh`:
+Example: price `1.30 PLN/kWh`, consumption `0.04 kWh`:
 
 ```text
-0.04 * 1.30 = 0.052 PLN, po zaokrągleniu 0.05 PLN
+0.04 * 1.30 = 0.052 PLN, after rounding 0.05 PLN
 ```
 
-Formatowanie używane w raportach:
+Formatting used in the reports:
 
 ```python
-f"{etykieta}: {kwh:.2f} kWh ({kwh * 1000:.0f} Wh), koszt {kwh * cena:.2f} PLN"
+f"{etykieta}: {kwh:.2f} kWh ({kwh * 1000:.0f} Wh), cost {kwh * cena:.2f} PLN"
 ```
 
-Przykładowa linia:
+Example line:
 
 ```text
-2026-12-20: 0.04 kWh (40 Wh), koszt 0.05 PLN
+2026-12-20: 0.04 kWh (40 Wh), cost 0.05 PLN
 ```
 
-### Co można liczyć
+### What can be calculated
 
-Na podstawie pobranych danych można policzyć m.in.:
+Based on the downloaded data you can calculate, among other things:
 
-- zużycie dzisiaj,
-- zużycie wczoraj,
-- zużycie w ostatnich 7 dniach,
-- zużycie w bieżącym miesiącu,
-- zużycie w bieżącym roku,
-- zużycie od początku działania urządzenia,
-- koszt dla każdego z powyższych okresów,
-- rozbicie dzisiejszego zużycia na godziny,
-- średnie dzienne zużycie w tygodniu/miesiącu,
-- prognozę kosztu miesięcznego na podstawie średniej dziennej,
-- porównanie miesięcy w roku.
+- consumption today,
+- consumption yesterday,
+- consumption over the last 7 days,
+- consumption in the current month,
+- consumption in the current year,
+- consumption since the device started operating,
+- the cost for each of the above periods,
+- today's consumption broken down by hours,
+- average daily consumption in the week/month,
+- a forecast of the monthly cost based on the daily average,
+- a comparison of months in the year.
 
-Przykład średniej i prognozy:
+Example of an average and a forecast:
 
 ```python
 srednia_dzienna_kwh = suma_miesiaca_kwh / liczba_dni_z_danymi
@@ -461,30 +461,30 @@ prognoza_miesiaca_kwh = srednia_dzienna_kwh * liczba_dni_w_miesiacu
 prognoza_kosztu = prognoza_miesiaca_kwh * cena_za_kwh
 ```
 
-Trzeba uważać na dni bez danych: brak dnia w odpowiedzi API nie zawsze znaczy dokładnie zero w sensie fizycznym, może też oznaczać, że urządzenie nie było jeszcze dodane do konta albo nie raportowało danych.
+Care is needed with days without data: a missing day in the API response does not always mean exactly zero in the physical sense; it may also mean that the device had not yet been added to the account or was not reporting data.
 
 ---
 
-## 8. Gotowy skrypt raportów
+## 8. The finished reports script
 
-Główny skrypt projektu to:
+The project's main script is:
 
 ```bash
 python3 energia_wszystko.py --cena 1.30
 ```
 
-Działa tak:
+It works as follows:
 
-1. loguje się raz,
-2. pobiera dane dla dziś i godzin,
-3. pobiera wczoraj,
-4. pobiera ostatnie 7 dni,
-5. pobiera bieżący miesiąc,
-6. pobiera bieżący rok,
-7. pobiera sumę całkowitą,
-8. zapisuje wyniki do plików tekstowych.
+1. it logs in once,
+2. it downloads the data for today and the hours,
+3. it downloads yesterday,
+4. it downloads the last 7 days,
+5. it downloads the current month,
+6. it downloads the current year,
+7. it downloads the grand total,
+8. it saves the results to text files.
 
-Pliki wynikowe:
+Output files:
 
 ```text
 dzis.txt
@@ -495,35 +495,35 @@ rok.txt
 total.txt
 ```
 
-Przykładowy wynik:
+Example result:
 
 ```text
 --- dzis.txt
-2026-12-20: 0.04 kWh (40 Wh), koszt 0.05 PLN
+2026-12-20: 0.04 kWh (40 Wh), cost 0.05 PLN
   14:00  0.02 kWh
   15:00  0.03 kWh
 --- wczoraj.txt
-2026-12-19: 0.00 kWh (0 Wh), koszt 0.00 PLN
+2026-12-19: 0.00 kWh (0 Wh), cost 0.00 PLN
 --- tydzien.txt
-12-20: 0.04 kWh (40 Wh), koszt 0.05 PLN
-Razem 7 dni: 0.04 kWh (40 Wh), koszt 0.05 PLN
+12-20: 0.04 kWh (40 Wh), cost 0.05 PLN
+7-day total: 0.04 kWh (40 Wh), cost 0.05 PLN
 --- miesiac.txt
-12-20: 0.04 kWh (40 Wh), koszt 0.05 PLN
-Razem miesiąc: 0.04 kWh (40 Wh), koszt 0.05 PLN
+12-20: 0.04 kWh (40 Wh), cost 0.05 PLN
+Month total: 0.04 kWh (40 Wh), cost 0.05 PLN
 --- rok.txt
-2026-12: 0.04 kWh (40 Wh), koszt 0.05 PLN
-Razem rok: 0.04 kWh (40 Wh), koszt 0.05 PLN
+2026-12: 0.04 kWh (40 Wh), cost 0.05 PLN
+Year total: 0.04 kWh (40 Wh), cost 0.05 PLN
 --- total.txt
-Od początku: 0.04 kWh (40 Wh), koszt 0.05 PLN
+From the beginning: 0.04 kWh (40 Wh), cost 0.05 PLN
 ```
 
-Cena jest parametrem `--cena`. Jeśli jej nie podamy, raport pokaże tylko kWh i Wh.
+The price is the `--cena` parameter. If it is not supplied, the report will show only kWh and Wh.
 
 ---
 
-## 9. Limit zapytań: bardzo ważne
+## 9. Query limit: very important
 
-Tuya ogranicza częstotliwość logowania. Przy uruchamianiu osobnego skryptu dla każdego okresu, np. w pętli:
+Tuya limits the frequency of logging in. When running a separate script for each period, e.g. in a loop:
 
 ```bash
 for okres in dzis wczoraj tydzien miesiac rok total; do
@@ -531,58 +531,58 @@ for okres in dzis wczoraj tydzien miesiac rok total; do
 done
 ```
 
-pojawił się błąd:
+the following error appeared:
 
 ```text
 REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER
 ```
 
-Powód: każde uruchomienie logowało się od nowa. Kilka logowań w kilka sekund przekracza limit.
+Reason: each run logged in again from scratch. Several logins within a few seconds exceed the limit.
 
-Zasady dla dalszego rozwoju:
+Rules for further development:
 
-- logować się raz na jedno uruchomienie programu,
-- pobierać wszystkie potrzebne okresy w jednym procesie,
-- robić krótkie pauzy między zapytaniami, w naszym skrypcie `PAUZA = 2` sekundy,
-- nie uruchamiać raportu co minutę,
-- cron co godzinę albo raz dziennie jest bezpieczny,
-- po błędzie limitu odczekać co najmniej minutę.
+- log in once per program run,
+- download all the needed periods in one process,
+- take short pauses between queries; in our script `PAUZA = 2` seconds,
+- do not run the report every minute,
+- cron once an hour or once a day is safe,
+- after a limit error, wait at least a minute.
 
-Przykład crona co godzinę:
+Example of an hourly cron job:
 
 ```cron
-0 * * * * cd /home/dav/PROJECTS/gniazdo/ha-ledvance-tuya-resync-localkey && LEDVANCE_USERNAME="twoj@email" LEDVANCE_PASSWORD="twoje-haslo" /usr/bin/python3 energia_wszystko.py --cena 1.30 >> energia.log 2>&1
+0 * * * * cd /home/dav/PROJECTS/gniazdo/ha-ledvance-tuya-resync-localkey && LEDVANCE_USERNAME="your@email" LEDVANCE_PASSWORD="your-password" /usr/bin/python3 energia_wszystko.py --cena 1.30 >> energia.log 2>&1
 ```
 
-Ścieżkę i dane logowania trzeba dostosować do własnego środowiska.
+The path and the login credentials must be adapted to your own environment.
 
 ---
 
-## 10. Odkrywanie urządzeń na koncie
+## 10. Discovering devices on the account
 
-Jeśli nie znamy `devId`, można użyć skryptu z repozytorium:
+If we do not know the `devId`, we can use the script from the repository:
 
 ```bash
 python3 print-local-keys.py
 ```
 
-Skrypt:
+The script:
 
-1. pyta o email i hasło albo czyta zmienne środowiskowe,
-2. loguje się do mobilnego API,
-3. pobiera grupy/lokalizacje,
-4. listuje urządzenia,
-5. wypisuje nazwę, `device id` i `local key`.
+1. asks for the email and password or reads the environment variables,
+2. logs in to the mobile API,
+3. downloads the groups/locations,
+4. lists the devices,
+5. prints the name, `device id` and `local key`.
 
-Do statystyk potrzebujemy `device id`. `local key` jest sekretem do komunikacji lokalnej i nie należy go publikować. Jeśli `local_key` wycieknie, można go zmienić przez ponowne sparowanie urządzenia.
+For the statistics we need the `device id`. The `local key` is a secret for local communication and must not be published. If the `local_key` leaks, it can be changed by re-pairing the device.
 
-Uwaga: `print-local-keys.py` w oryginalnej wersji może używać kodu kraju z `const.py`. Jeśli logowanie nie działa dla Polski, trzeba ustawić kod kraju na `48` albo przekazać go analogicznie jak w naszych skryptach.
+Note: `print-local-keys.py` in its original version may use the country code from `const.py`. If logging in does not work for Poland, set the country code to `48` or pass it analogously as in our scripts.
 
 ---
 
-## 11. Minimalny przykład użycia API
+## 11. Minimal API usage example
 
-Poniższy przykład pokazuje samą ideę pobrania sumy całkowitej i dni z zakresu:
+The example below shows just the idea of downloading the grand total and the days in a range:
 
 ```python
 #!/usr/bin/env python3
@@ -592,10 +592,10 @@ import os
 
 from pyscript_modules.tuya.api import TuyaAPI
 
-DEV_ID = "TU_WPISZ_DEV_ID_GNIAZDKA"
+DEV_ID = "ENTER_YOUR_PLUG_DEV_ID_HERE"
 
-username = os.getenv("LEDVANCE_USERNAME") or input("Email LEDVANCE: ")
-password = os.getenv("LEDVANCE_PASSWORD") or getpass.getpass("Hasło LEDVANCE: ")
+username = os.getenv("LEDVANCE_USERNAME") or input("LEDVANCE email: ")
+password = os.getenv("LEDVANCE_PASSWORD") or getpass.getpass("LEDVANCE password: ")
 
 api = TuyaAPI(username, password, country_code=48)
 api.login()
@@ -621,29 +621,29 @@ print(dni)
 
 ---
 
-## 12. Możliwe błędy i interpretacja
+## 12. Possible errors and their interpretation
 
-| Objaw | Prawdopodobna przyczyna | Co zrobić |
+| Symptom | Probable cause | What to do |
 |---|---|---|
-| `REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER` | za częste logowanie | odczekać, logować się raz, dodać pauzy, rzadziej uruchamiać |
-| błąd logowania | zły email/hasło albo zły kod kraju | sprawdzić dane, dla Polski użyć `country_code=48` |
-| pusta lista dni | brak danych w zakresie albo urządzenie dopiero dodane | sprawdzić zakres dat i datę dodania urządzenia |
-| same zera | urządzenie nie zużywało energii albo statystyka jeszcze się nie zebrała | poczekać, sprawdzić obciążenie i aplikację |
-| suma godzin różni się od dnia | zaokrąglenia do 0,01 kWh | normalne przy małych wartościach |
-| `API_NOT_FOUND` / `ILLEGAL_ACCESS` | akcja niedostępna dla konta OEM albo zmieniło się API | sprawdzić inne akcje, porównać z aplikacją, ewentualnie analizować ruch aplikacji |
-| brak modułu `requests` / `Crypto` | brak bibliotek | zainstalować `requests` i `pycryptodome` |
+| `REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER` | logging in too frequently | wait, log in once, add pauses, run less frequently |
+| login error | wrong email/password or wrong country code | check the credentials; for Poland use `country_code=48` |
+| empty list of days | no data in the range, or the device was only just added | check the date range and the date the device was added |
+| all zeros | the device consumed no energy, or the statistic has not been collected yet | wait, check the load and the app |
+| the sum of the hours differs from the day | rounding to 0.01 kWh | normal for small values |
+| `API_NOT_FOUND` / `ILLEGAL_ACCESS` | the action is unavailable for the OEM account, or the API has changed | check other actions, compare with the app, possibly analyse the app's traffic |
+| missing module `requests` / `Crypto` | missing libraries | install `requests` and `pycryptodome` |
 
 ---
 
-## 13. Bezpieczeństwo
+## 13. Security
 
-- Nie publikować hasła do konta LEDVANCE/Tuya.
-- Nie publikować `local_key`.
-- `devId` sam w sobie jest mniej wrażliwy niż hasło i `local_key`, ale też lepiej nie wrzucać go bez potrzeby do publicznych repozytoriów.
-- Pliki wynikowe `*.txt` z raportami zwykle nie są sekretami, ale pokazują wzorce zużycia energii w domu.
-- Jeśli projekt trafi do gita, dodać do `.gitignore` co najmniej pliki z sekretami i logami, np. `.env`, `*.log`, ewentualnie raporty `*.txt`, jeśli nie mają być wersjonowane.
+- Do not publish the password for the LEDVANCE/Tuya account.
+- Do not publish the `local_key`.
+- `devId` on its own is less sensitive than the password and `local_key`, but it is still better not to put it into public repositories without need.
+- The output files `*.txt` with reports are usually not secrets, but they reveal household energy consumption patterns.
+- If the project goes into git, add at least the files with secrets and logs to `.gitignore`, e.g. `.env`, `*.log`, and possibly the report files `*.txt` if they are not to be versioned.
 
-Przykładowe `.gitignore`:
+Example `.gitignore`:
 
 ```gitignore
 .env
@@ -659,15 +659,15 @@ total.txt
 
 ---
 
-## 14. Podsumowanie dla kolejnej osoby
+## 14. Summary for the next person
 
-Najkrótsza droga do działania:
+The shortest path to a working setup:
 
-1. Zostawić z repozytorium tylko katalog `pyscript_modules/tuya/` z plikami `api.py`, `const.py`, `exceptions.py`, `__init__.py`.
-2. Dodać własny skrypt, np. `energia_wszystko.py`.
-3. Ustawić `DEV_ID` gniazdka.
-4. Ustawić zmienne `LEDVANCE_USERNAME` i `LEDVANCE_PASSWORD`.
-5. Logować się przez `TuyaAPI(username, password, country_code=48)`.
-6. Pobierać statystyki akcjami `tuya.m.dp.stat.*` oraz `tuya.m.dp.rang.stat.*` dla `dpId=17`, `type="sum"`.
-7. Traktować wyniki jako kWh, liczyć koszt jako `kWh * cena_za_kWh`.
-8. Pamiętać o limicie logowania: jedno logowanie, pauzy między zapytaniami, brak częstych uruchomień.
+1. Keep from the repository only the `pyscript_modules/tuya/` directory with the files `api.py`, `const.py`, `exceptions.py`, `__init__.py`.
+2. Add your own script, e.g. `energia_wszystko.py`.
+3. Set the plug's `DEV_ID`.
+4. Set the variables `LEDVANCE_USERNAME` and `LEDVANCE_PASSWORD`.
+5. Log in via `TuyaAPI(username, password, country_code=48)`.
+6. Download statistics with the actions `tuya.m.dp.stat.*` and `tuya.m.dp.rang.stat.*` for `dpId=17`, `type="sum"`.
+7. Treat the results as kWh, calculate the cost as `kWh * cena_za_kWh`.
+8. Remember the login limit: one login, pauses between queries, no frequent runs.

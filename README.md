@@ -1,79 +1,60 @@
-# Monitor energii (KDE Plasma 6)
+# Energy Monitor (KDE Plasma 6)
 
-Widget KDE Plasma 6 oraz lokalny backend w Pythonie do monitorowania zużycia
-energii przez gniazdko **LEDVANCE AC28208 (Tuya)**:
+Live power chart and historical energy usage/cost monitor for a
+**LEDVANCE AC28208 smart plug (Tuya)**, built as a Plasma 6 widget backed by a
+small local Python service:
 
-- **Na żywo** (LAN, TinyTuya, DP 18–20): odczyt mocy, napięcia i prądu co kilka
-  sekund — jasnozielony wykres słupkowy obok zegara.
-- **Historia** (chmura Tuya, cache SQLite): przegląd dni i miesięcy jak w
-  kalendarzu, sumy kWh, średnie oraz przeliczanie kosztów (`kWh × cena`) bez
-  ponownych zapytań do API.
-- **Jedna sesja logowania**: backend działa jako usługa `systemd --user` i
-  udostępnia lokalne HTTP API na `127.0.0.1:8787`, dzięki czemu widget nigdy nie
-  loguje się do Tuya.
+- **Live** (LAN): power, voltage and current every few seconds — a
+  bright-green bar chart in the system tray next to the clock.
+- **History** (Tuya cloud + SQLite cache): browse days and months like a
+  calendar, with kWh totals, averages and costs (`kWh × price`) computed
+  locally.
+- **One login session**: the backend runs as a `systemd --user` service and
+  serves a local HTTP API on `127.0.0.1:8787`; the widget never logs in to Tuya.
 
-## Dokumentacja
+Full documentation: [docs/PROJECT.md](docs/PROJECT.md) ·
+Tuya API research notes: [docs/TUYA_API.md](docs/TUYA_API.md)
 
-| Dokument | Zakres |
-|---|---|
-| [docs/TUYA_API.md](docs/TUYA_API.md) | Fakty o gniazdku Tuya: DP, akcje API, formaty, limity, bezpieczeństwo |
-| [PLAN.md](PLAN.md) | Wymagania, architektura, kontrakt API, etapy realizacji i ryzyka |
+## Install (one command)
 
-## Struktura projektu
-
-- `backend/energy_backend/` — serwer HTTP, bufor live, TinyTuya, klient chmury, cache SQLite, kolejka historii, moduł `tuya/`
-- `backend/tests/` — testy jednostkowe backendu (atrapy API Tuya i gniazdka, walidator kontraktu)
-- `widget/org.example.energymonitor/` — paczka widgetu KDE Plasma 6 (QML + `contents/code/history.js`)
-- `widget/tests/` — testy `BarChart.qml` i `history.js` bez ekranu (PySide6 offscreen)
-- `tools/mock_backend.py` — atrapa backendu do pracy nad widgetem bez sprzętu i limitów Tuya
-- `systemd/energy-backend.service` — szablon usługi `systemd --user`
-- `scripts/dev.sh` — pomocnik deweloperski
-- `scripts/install.sh` — instalator projektu
-
-## Szybki start (instalacja)
+Requirements: KDE Plasma 6, Python ≥ 3.11, `git`.
 
 ```bash
-scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/Avaray/energy-monitor/main/scripts/bootstrap.sh | bash
 ```
 
-Skrypt tworzy `backend/.venv`, instaluje zależności z `backend/requirements.txt`,
-przygotowuje `~/.config/energy-monitor/config.toml` (`chmod 600`), zapisuje
-jednostkę `~/.config/systemd/user/energy-backend.service` z właściwymi ścieżkami
-oraz instaluje widget w Plasmie 6 (`kpackagetool6`).
+This clones the repo to `~/PROJECTS/energy-monitor`, creates
+the backend environment, installs the systemd user service and the widget,
+asks for plug IP / `dev_id` / `local_key` / account e-mail and password
+(password goes to your keyring only), starts the backend and verifies it.
+(Before publishing your fork, replace `Avaray/energy-monitor` above with your
+own GitHub owner/repo — see [docs/PROJECT.md](docs/PROJECT.md).)
 
-Następnie:
-
-1. Uzupełnij `dev_id`, `ip`, `local_key` i `username` w `~/.config/energy-monitor/config.toml` (szczegóły: [docs/TUYA_API.md](docs/TUYA_API.md) §4, §10).
-2. Sprawdź konfigurację i zapisz hasło w KWallet/keyring:
-   ```bash
-   scripts/dev.sh check-config
-   backend/.venv/bin/python -m energy_backend.config set-password
-   ```
-3. Zweryfikuj połączenie z chmurą i gniazdkiem:
-   ```bash
-   scripts/dev.sh probe-cloud
-   scripts/dev.sh probe-local
-   ```
-4. Włącz usługę backendu:
-   ```bash
-   systemctl --user enable --now energy-backend.service
-   ```
-5. Dodaj widget **Monitor energii** na panel albo do zasobnika systemowego.
-
-## Rozwój i testy
+Prefer doing it manually? Clone the repo and run `scripts/install.sh`
+(add `--non-interactive` to skip the prompts and edit
+`~/.config/energy-monitor/config.toml` yourself), then:
 
 ```bash
-scripts/dev.sh setup          # utworzenie backend/.venv + pytest
-scripts/dev.sh test           # testy backendu
-scripts/dev.sh mock           # atrapa backendu (--loading-delay 2, --offline)
-scripts/dev.sh widget-install # instalacja/aktualizacja widgetu
-scripts/dev.sh widget-view    # podgląd w plasmoidviewer (wymaga plasma-sdk)
-scripts/dev.sh widget-test    # testy QML/JS bez ekranu (wymaga PySide6)
-scripts/dev.sh widget-pack    # budowa paczki dist/*.plasmoid
+scripts/dev.sh check-config                                             # validate config
+systemctl --user enable --now energy-backend.service                    # start backend
 ```
 
-## Licencja
+Then add the **Energy Monitor** widget to a panel or the system tray.
+Plug address, login and password can be changed later in the widget's
+settings (“Save to backend” / “Restart backend” buttons).
 
-Moduł `backend/energy_backend/tuya/` pochodzi z projektu
-`ha-ledvance-tuya-resync-localkey` i jest objęty licencją MIT (zob.
+## Development
+
+```bash
+scripts/dev.sh setup        # backend/.venv + pytest/ruff
+scripts/dev.sh test         # backend tests
+scripts/dev.sh lint         # ruff static analysis
+scripts/dev.sh widget-test  # headless QML/JS tests (needs PySide6)
+scripts/dev.sh mock         # fake backend for widget work (--offline, --loading-delay)
+```
+
+## License
+
+The vendored module in `backend/energy_backend/tuya/` comes from the
+`ha-ledvance-tuya-resync-localkey` project and is MIT-licensed (see
 [backend/energy_backend/tuya/LICENSE](backend/energy_backend/tuya/LICENSE)).
