@@ -6,13 +6,17 @@
                 "Name": "Dawid Wasowski"
             }
         ],
+        "BugReportUrl": "https://github.com/Avaray/plasma6-tuya-energy-monitor/issues",
         "Category": "System Information",
+        "Copyright": "Copyright (C) 2026 Dawid Wasowski",
         "Description": "Live power chart and historical energy usage/cost monitor for a Tuya LEDVANCE smart plug",
         "EnabledByDefault": true,
         "Icon": "io.github.avaray.plasma6tuyaenergymonitor",
         "Id": "io.github.avaray.plasma6tuyaenergymonitor",
-        "Name": "Dawid Wasowski",
-        "Version": "0.2.0"
+        "License": "MIT",
+        "Name": "Energy Monitor",
+        "Version": "0.2.0",
+        "Website": "https://github.com/Avaray/plasma6-tuya-energy-monitor"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-NotificationAreaCategory": "Hardware"
