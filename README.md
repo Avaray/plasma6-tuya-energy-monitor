@@ -2,6 +2,8 @@
 
 Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC28208 smart plug (Tuya)**, built as a Plasma 6 widget backed by a small local Python service:
 
+![](./docs/images/screenshot.png)
+
 - **Live** (LAN): power, voltage and current every few seconds — a bright-green bar chart in the system tray next to the clock.
 - **History** (Tuya cloud + SQLite cache): browse days and months like a calendar, with kWh totals, averages and costs (`kWh × price`) computed locally.
 - **One login session**: the backend runs as a `systemd --user` service and serves a local HTTP API on `127.0.0.1:8787`; the widget never logs in to Tuya.
