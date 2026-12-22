@@ -1,47 +1,31 @@
 # Energy Monitor (KDE Plasma 6)
 
-Live power chart and historical energy usage/cost monitor for a
-**LEDVANCE AC28208 smart plug (Tuya)**, built as a Plasma 6 widget backed by a
-small local Python service:
+Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC28208 smart plug (Tuya)**, built as a Plasma 6 widget backed by a small local Python service:
 
-- **Live** (LAN): power, voltage and current every few seconds — a
-  bright-green bar chart in the system tray next to the clock.
-- **History** (Tuya cloud + SQLite cache): browse days and months like a
-  calendar, with kWh totals, averages and costs (`kWh × price`) computed
-  locally.
-- **One login session**: the backend runs as a `systemd --user` service and
-  serves a local HTTP API on `127.0.0.1:8787`; the widget never logs in to Tuya.
+- **Live** (LAN): power, voltage and current every few seconds — a bright-green bar chart in the system tray next to the clock.
+- **History** (Tuya cloud + SQLite cache): browse days and months like a calendar, with kWh totals, averages and costs (`kWh × price`) computed locally.
+- **One login session**: the backend runs as a `systemd --user` service and serves a local HTTP API on `127.0.0.1:8787`; the widget never logs in to Tuya.
 
-Full documentation: [docs/PROJECT.md](docs/PROJECT.md) ·
-Tuya API research notes: [docs/TUYA_API.md](docs/TUYA_API.md)
+Full documentation: [docs/PROJECT.md](docs/PROJECT.md) · Tuya API research notes: [docs/TUYA_API.md](docs/TUYA_API.md)
 
 ## Install (one command)
 
 Requirements: KDE Plasma 6, Python ≥ 3.11, `git`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Avaray/energy-monitor/main/scripts/bootstrap.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Avaray/plasma6-tuya-energy-monitor/main/scripts/bootstrap.sh | bash
 ```
 
-This clones the repo to `~/PROJECTS/energy-monitor`, creates
-the backend environment, installs the systemd user service and the widget,
-asks for plug IP / `dev_id` / `local_key` / account e-mail and password
-(password goes to your keyring only), starts the backend and verifies it.
-(Before publishing your fork, replace `Avaray/energy-monitor` above with your
-own GitHub owner/repo — see [docs/PROJECT.md](docs/PROJECT.md).)
+This clones the repo to `~/PROJECTS/plasma6-tuya-energy-monitor`, creates the backend environment, installs the systemd user service and the widget, asks for plug IP / `dev_id` / `local_key` / account e-mail and password (password goes to your keyring only), starts the backend and verifies it. (Before publishing, replace the `Avaray` owner above with your GitHub username — see [docs/PROJECT.md](docs/PROJECT.md).)
 
-Prefer doing it manually? Clone the repo and run `scripts/install.sh`
-(add `--non-interactive` to skip the prompts and edit
-`~/.config/energy-monitor/config.toml` yourself), then:
+Prefer doing it manually? Clone the repo and run `scripts/install.sh` (add `--non-interactive` to skip the prompts and edit `~/.config/energy-monitor/config.toml` yourself), then:
 
 ```bash
 scripts/dev.sh check-config                                             # validate config
 systemctl --user enable --now energy-backend.service                    # start backend
 ```
 
-Then add the **Energy Monitor** widget to a panel or the system tray.
-Plug address, login and password can be changed later in the widget's
-settings (“Save to backend” / “Restart backend” buttons).
+Then add the **Energy Monitor** widget to a panel or the system tray. Plug address, login and password can be changed later in the widget's settings (“Save to backend” / “Restart backend” buttons).
 
 ## Development
 
@@ -53,8 +37,11 @@ scripts/dev.sh widget-test  # headless QML/JS tests (needs PySide6)
 scripts/dev.sh mock         # fake backend for widget work (--offline, --loading-delay)
 ```
 
+Testing it out and want it gone? Remove the widget from your panel, then run
+`scripts/uninstall.sh` from the clone — it stops/removes the service and
+widget and, if you confirm (or with `--yes`), also deletes the configuration,
+history cache, keyring entry and the clone itself.
+
 ## License
 
-The vendored module in `backend/energy_backend/tuya/` comes from the
-`ha-ledvance-tuya-resync-localkey` project and is MIT-licensed (see
-[backend/energy_backend/tuya/LICENSE](backend/energy_backend/tuya/LICENSE)).
+MIT — see [LICENSE](LICENSE) (copyright Dawid Wasowski). The vendored module in `backend/energy_backend/tuya/` comes from the `ha-ledvance-tuya-resync-localkey` project and is MIT-licensed (see [backend/energy_backend/tuya/LICENSE](backend/energy_backend/tuya/LICENSE)).

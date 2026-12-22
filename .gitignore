@@ -24,8 +24,9 @@ total.txt
 *.plasmoid
 dist/
 
-# External reference repository (has its own .git)
+# External reference repository (has its own .git) and its generated reports
 ha-ledvance-tuya-resync-localkey/
+ha-ledvance-tuya-resync-localkey/*.txt
 
 # Local test script with device keys
 test.py

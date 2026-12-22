@@ -30,13 +30,13 @@ In a Tuya device, data is described as so-called Data Points (DPs).
 
 For this plug:
 
-| DP | Meaning | Notes |
-|---:|---|---|
-| 1 | on / off | relay state |
-| 17 | `add_ele` | energy increment reported to the cloud; this is the DP used in the statistics |
-| 18 | current | local read-out; confirmed scale `mA` (`/ 1000`, e.g. `146` → `0.146 A`) |
-| 19 | power | local read-out; confirmed scale `0.1 W` (`/ 10`, e.g. `265` → `26.5 W`) |
-| 20 | voltage | local read-out; confirmed scale `0.1 V` (`/ 10`, e.g. `2428` → `242.8 V`); the plug can send a partial response without DP 20 (only changed DPs) |
+|  DP | Meaning   | Notes                                                                                                                                            |
+| --: | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+|   1 | on / off  | relay state                                                                                                                                      |
+|  17 | `add_ele` | energy increment reported to the cloud; this is the DP used in the statistics                                                                    |
+|  18 | current   | local read-out; confirmed scale `mA` (`/ 1000`, e.g. `146` → `0.146 A`)                                                                          |
+|  19 | power     | local read-out; confirmed scale `0.1 W` (`/ 10`, e.g. `265` → `26.5 W`)                                                                          |
+|  20 | voltage   | local read-out; confirmed scale `0.1 V` (`/ 10`, e.g. `2428` → `242.8 V`); the plug can send a partial response without DP 20 (only changed DPs) |
 
 In the cloud statistics we use:
 
@@ -74,29 +74,29 @@ pyscript_modules/
 
 Purpose of the files:
 
-| File | What it is for |
-|---|---|
-| `pyscript_modules/tuya/api.py` | the main `TuyaAPI` class; login, HMAC request signing, session handling, the `_api()` method |
-| `pyscript_modules/tuya/const.py` | constants: API endpoint, client ID, OEM app secret key, user agent, country code, app device ID |
-| `pyscript_modules/tuya/exceptions.py` | exceptions used by `api.py`, e.g. failed login and expired session |
-| `pyscript_modules/tuya/__init__.py` | Python package file; leave it in place even if empty |
+| File                                  | What it is for                                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `pyscript_modules/tuya/api.py`        | the main `TuyaAPI` class; login, HMAC request signing, session handling, the `_api()` method    |
+| `pyscript_modules/tuya/const.py`      | constants: API endpoint, client ID, OEM app secret key, user agent, country code, app device ID |
+| `pyscript_modules/tuya/exceptions.py` | exceptions used by `api.py`, e.g. failed login and expired session                              |
+| `pyscript_modules/tuya/__init__.py`   | Python package file; leave it in place even if empty                                            |
 
 ### Optional / helper files
 
-| File | Whether needed |
-|---|---|
-| `print-local-keys.py` | optional; useful for discovering devices on the account, their `devId` and `local_key` |
+| File                  | Whether needed                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `print-local-keys.py` | optional; useful for discovering devices on the account, their `devId` and `local_key`                                    |
 | `energia_wszystko.py` | our reporting script; generates the files `dzis.txt`, `wczoraj.txt`, `tydzien.txt`, `miesiac.txt`, `rok.txt`, `total.txt` |
-| `statystyki.py` | test script for checking individual API actions |
-| `energia.py` | earlier version of the report for a single period; when run frequently it may trigger the login limit |
+| `statystyki.py`       | test script for checking individual API actions                                                                           |
+| `energia.py`          | earlier version of the report for a single period; when run frequently it may trigger the login limit                     |
 
 ### Files not needed for statistics
 
-| File / directory | Why not |
-|---|---|
-| `pyscript/sync_tuya_keys.py` | this is an integration for Home Assistant / pyscript; not needed for a standalone script |
-| files related exclusively to Home Assistant | the reports project runs as a plain Python script |
-| local CSV logger | unnecessary if the cloud statistics are sufficient |
+| File / directory                            | Why not                                                                                  |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `pyscript/sync_tuya_keys.py`                | this is an integration for Home Assistant / pyscript; not needed for a standalone script |
+| files related exclusively to Home Assistant | the reports project runs as a plain Python script                                        |
+| local CSV logger                            | unnecessary if the cloud statistics are sufficient                                       |
 
 ### Minimal project structure
 
@@ -623,15 +623,15 @@ print(dni)
 
 ## 12. Possible errors and their interpretation
 
-| Symptom | Probable cause | What to do |
-|---|---|---|
-| `REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER` | logging in too frequently | wait, log in once, add pauses, run less frequently |
-| login error | wrong email/password or wrong country code | check the credentials; for Poland use `country_code=48` |
-| empty list of days | no data in the range, or the device was only just added | check the date range and the date the device was added |
-| all zeros | the device consumed no energy, or the statistic has not been collected yet | wait, check the load and the app |
-| the sum of the hours differs from the day | rounding to 0.01 kWh | normal for small values |
-| `API_NOT_FOUND` / `ILLEGAL_ACCESS` | the action is unavailable for the OEM account, or the API has changed | check other actions, compare with the app, possibly analyse the app's traffic |
-| missing module `requests` / `Crypto` | missing libraries | install `requests` and `pycryptodome` |
+| Symptom                                         | Probable cause                                                             | What to do                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `REQUEST_TOO_FREQUENTLY_PLEASE_TRY_AGAIN_LATER` | logging in too frequently                                                  | wait, log in once, add pauses, run less frequently                            |
+| login error                                     | wrong email/password or wrong country code                                 | check the credentials; for Poland use `country_code=48`                       |
+| empty list of days                              | no data in the range, or the device was only just added                    | check the date range and the date the device was added                        |
+| all zeros                                       | the device consumed no energy, or the statistic has not been collected yet | wait, check the load and the app                                              |
+| the sum of the hours differs from the day       | rounding to 0.01 kWh                                                       | normal for small values                                                       |
+| `API_NOT_FOUND` / `ILLEGAL_ACCESS`              | the action is unavailable for the OEM account, or the API has changed      | check other actions, compare with the app, possibly analyse the app's traffic |
+| missing module `requests` / `Crypto`            | missing libraries                                                          | install `requests` and `pycryptodome`                                         |
 
 ---
 

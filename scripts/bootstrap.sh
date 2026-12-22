@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # One-command installation (curl | bash):
-#   curl -fsSL https://raw.githubusercontent.com/Avaray/energy-monitor/main/scripts/bootstrap.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Avaray/plasma6-tuya-energy-monitor/main/scripts/bootstrap.sh | bash
 #
-# NOTE for the publisher: replace Avaray/energy-monitor above and in REPO_URL
-# below with the real GitHub owner and repository name.
+# NOTE for the publisher: the repository name (plasma6-tuya-energy-monitor) is
+# final; replace only the owner (Avaray) above and in REPO_URL below with the
+# real GitHub owner when you create the repository.
 # The installation can also be pointed elsewhere without editing the file:
 #   ENERGY_MONITOR_REPO_URL=https://github.com/<owner>/<repo>.git bash bootstrap.sh
 #
-# The script clones the repo to ~/PROJECTS/energy-monitor (an existing repo is updated
+# The script clones the repo to ~/PROJECTS/plasma6-tuya-energy-monitor (an existing repo is updated
 # via `git pull --ff-only`), then runs scripts/install.sh from that
 # tree. The target directory is changed by ENERGY_MONITOR_HOME.
 set -euo pipefail
 
-REPO_URL="${ENERGY_MONITOR_REPO_URL:-https://github.com/Avaray/energy-monitor.git}"
-INSTALL_DIR="${ENERGY_MONITOR_HOME:-$HOME/PROJECTS/energy-monitor}"
+REPO_URL="${ENERGY_MONITOR_REPO_URL:-https://github.com/Avaray/plasma6-tuya-energy-monitor.git}"
+INSTALL_DIR="${ENERGY_MONITOR_HOME:-$HOME/PROJECTS/plasma6-tuya-energy-monitor}"
 
 command -v git >/dev/null 2>&1 || {
   echo "Missing 'git' command. Install git and run the installation again." >&2
