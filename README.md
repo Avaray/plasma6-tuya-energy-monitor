@@ -1,4 +1,4 @@
-# Energy Monitor (KDE Plasma 6)
+# ⚡ Energy Monitor (KDE Plasma 6)
 
 Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC28208 smart plug (Tuya)**, built as a Plasma 6 widget backed by a small local Python service:
 
@@ -8,7 +8,7 @@ Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC282
 
 Full documentation: [docs/PROJECT.md](docs/PROJECT.md) · Tuya API research notes: [docs/TUYA_API.md](docs/TUYA_API.md)
 
-## Install (one command)
+## 🚀 Install (one command)
 
 Requirements: KDE Plasma 6, Python ≥ 3.11, `git`.
 
@@ -16,7 +16,7 @@ Requirements: KDE Plasma 6, Python ≥ 3.11, `git`.
 curl -fsSL https://raw.githubusercontent.com/Avaray/plasma6-tuya-energy-monitor/main/scripts/bootstrap.sh | bash
 ```
 
-This clones the repo to `~/PROJECTS/plasma6-tuya-energy-monitor`, creates the backend environment, installs the systemd user service and the widget, asks for plug IP / `dev_id` / `local_key` / account e-mail and password (password goes to your keyring only), starts the backend and verifies it. (Before publishing, replace the `Avaray` owner above with your GitHub username — see [docs/PROJECT.md](docs/PROJECT.md).)
+This clones the repo to `~/PROJECTS/plasma6-tuya-energy-monitor`, creates the backend environment, installs the systemd user service and the widget, asks for plug IP / `dev_id` / `local_key` / account e-mail and password (password goes to your keyring only), starts the backend and verifies it.
 
 Prefer doing it manually? Clone the repo and run `scripts/install.sh` (add `--non-interactive` to skip the prompts and edit `~/.config/energy-monitor/config.toml` yourself), then:
 
@@ -27,7 +27,7 @@ systemctl --user enable --now energy-backend.service                    # start 
 
 Then add the **Energy Monitor** widget to a panel or the system tray. Plug address, login and password can be changed later in the widget's settings (“Save to backend” / “Restart backend” buttons).
 
-## Development
+## 🛠️ Development
 
 ```bash
 scripts/dev.sh setup        # backend/.venv + pytest/ruff
@@ -42,11 +42,11 @@ Testing it out and want it gone? Remove the widget from your panel, then run
 widget and, if you confirm (or with `--yes`), also deletes the configuration,
 history cache, keyring entry and the clone itself.
 
-## License
+## ⚖️ License
 
 MIT — see [LICENSE](LICENSE) (copyright Dawid Wasowski). The vendored module in `backend/energy_backend/tuya/` comes from the `ha-ledvance-tuya-resync-localkey` project and is MIT-licensed (see [backend/energy_backend/tuya/LICENSE](backend/energy_backend/tuya/LICENSE)).
 
-## Credits
+## 🙏 Credits
 
 - **Vendored Tuya login layer** (`backend/energy_backend/tuya/`): based on the
   `pyscript_modules/tuya/` module from [racinmat/ha-ledvance-tuya-resync-localkey](https://github.com/racinmat/ha-ledvance-tuya-resync-localkey),
