@@ -1,47 +1,48 @@
 #!/usr/bin/env bash
-# Pomocnik deweloperski (PLAN.md §4). To nie jest instalator: ten powstanie
-# w etapie 9 jako scripts/install.sh.
+# Developer helper (docs/PROJECT.md §4). This is not the installer: that lives
+# in scripts/install.sh.
 #
-# Użycie: scripts/dev.sh <polecenie> [argumenty]
+# Usage: scripts/dev.sh <command> [arguments]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND="$ROOT/backend"
 VENV="$BACKEND/.venv"
-# Paczka widgetu: pierwszy katalog w widget/ z plikiem metadata.json.
+# Widget package: the first directory in widget/ with a metadata.json file.
 WIDGET_META="$(ls "$ROOT"/widget/*/metadata.json 2>/dev/null | head -1 || true)"
 WIDGET="${WIDGET_META:+$(dirname "$WIDGET_META")}"
 
 usage() {
   cat <<'USAGE'
-Użycie: scripts/dev.sh <polecenie> [argumenty]
+Usage: scripts/dev.sh <command> [arguments]
 
-  setup           utwórz backend/.venv i zainstaluj zależności (z pytest)
-  test [...]      uruchom testy backendu (argumenty trafiają do pytest)
-  mock [...]      uruchom atrapę backendu (tools/mock_backend.py)
-  check-config    sprawdź ~/.config/energy-monitor/config.toml
-  probe-local [...]  pokaż surowe odpowiedzi gniazdka (ustalenie skal DP 18/19/20)
-  probe-cloud     pobierz próbkę danych z chmury Tuya i pokaż surowe odpowiedzi
-  widget-install  zainstaluj lub zaktualizuj widget Plasma (kpackagetool6)
-  widget-uninstall  usuń widget
-  widget-pack     zbuduj paczkę dist/<id>-<wersja>.plasmoid
-  widget-view [...]  uruchom widget w plasmoidviewer (np. -f horizontal)
-  widget-test [...]  testy komponentów QML bez ekranu (wymaga PySide6)
-  help            ta pomoc
+  setup           create backend/.venv and install dependencies (with pytest)
+  test [...]      run the backend tests (arguments go to pytest)
+  lint [...]      static analysis of the Python code (ruff; arguments go to ruff)
+  mock [...]      run the backend mock (tools/mock_backend.py)
+  check-config    check ~/.config/energy-monitor/config.toml
+  probe-local [...]  show raw socket responses (determining DP 18/19/20 scales)
+  probe-cloud     fetch a sample of Tuya cloud data and show the raw responses
+  widget-install  install or update the Plasma widget (kpackagetool6)
+  widget-uninstall  remove the widget
+  widget-pack     build the dist/<id>-<version>.plasmoid package
+  widget-view [...]  run the widget in plasmoidviewer (e.g. -f horizontal)
+  widget-test [...]  headless QML component tests (requires PySide6)
+  help            this help
 USAGE
 }
 
-# Python z venv, a gdy go nie ma, systemowy python3.
+# Python from the venv, or the system python3 when there is none.
 need() {
   command -v "$1" >/dev/null 2>&1 || {
-    echo "Brak polecenia '$1'. $2" >&2
+    echo "Missing '$1' command. $2" >&2
     exit 1
   }
 }
 
 need_widget() {
   [[ -n "$WIDGET" ]] || {
-    echo "Nie znaleziono paczki widgetu (widget/*/metadata.json)." >&2
+    echo "Widget package not found (widget/*/metadata.json)." >&2
     exit 1
   }
 }
@@ -66,15 +67,28 @@ case "$cmd" in
     python3 -m venv "$VENV"
     "$VENV/bin/python" -m pip install --upgrade pip
     "$VENV/bin/python" -m pip install -r "$BACKEND/requirements-dev.txt"
-    echo "Gotowe. Uruchom: scripts/dev.sh test"
+    echo "Done. Run: scripts/dev.sh test"
     ;;
   test)
     if ! py -c "import pytest" 2>/dev/null; then
-      echo "Brak pytest. Uruchom najpierw: scripts/dev.sh setup" >&2
+      echo "Missing pytest. Run first: scripts/dev.sh setup" >&2
       exit 1
     fi
     cd "$BACKEND"
     py -m pytest "$@"
+    ;;
+  lint)
+    if ! py -c "import ruff" 2>/dev/null && [[ ! -x "$VENV/bin/ruff" ]]; then
+      echo "Missing ruff. Install: $VENV/bin/pip install -r $BACKEND/requirements-dev.txt" >&2
+      exit 1
+    fi
+    if [[ -x "$VENV/bin/ruff" ]]; then
+      "$VENV/bin/ruff" check "$ROOT/backend/energy_backend" "$ROOT/tools" \
+        "$ROOT/backend/tests" "$ROOT/widget/tests" "$@"
+    else
+      py -m ruff check "$ROOT/backend/energy_backend" "$ROOT/tools" \
+        "$ROOT/backend/tests" "$ROOT/widget/tests" "$@"
+    fi
     ;;
   mock)
     py "$ROOT/tools/mock_backend.py" "$@"
@@ -93,7 +107,7 @@ case "$cmd" in
     ;;
   widget-install)
     need_widget
-    need kpackagetool6 "To narzędzie jest częścią Plasmy 6 (sprawdź: plasmashell --version)."
+    need kpackagetool6 "This tool is part of Plasma 6 (check: plasmashell --version)."
     ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
     ID="$(widget_id)"
     if [[ -f "$WIDGET/contents/icons/$ID.svg" ]]; then
@@ -104,17 +118,17 @@ case "$cmd" in
       || kpackagetool6 --type Plasma/Applet --install "$WIDGET"
     cat <<'MSG'
 
-Zainstalowano. Dodaj widget na panel: prawy przycisk na panelu, "Dodaj widżety",
-"Monitor energii". Żeby ikona była obok zegara: prawy przycisk na zasobniku,
-"Skonfiguruj zasobnik systemowy", zakładka "Wpisy".
-Jeśli po aktualizacji nie widać zmian, uruchom Plasmę ponownie:
+Installed. Add the widget to a panel: right-click the panel, "Add Widgets",
+"Energy Monitor". For the icon next to the clock: right-click the tray,
+"Configure system tray", tab "Entries".
+If changes are not visible after an update, restart Plasma:
   systemctl --user restart plasma-plasmashell.service
-  (albo: kquitapp6 plasmashell && kstart plasmashell)
+  (or: kquitapp6 plasmashell && kstart plasmashell)
 MSG
     ;;
   widget-uninstall)
     need_widget
-    need kpackagetool6 "To narzędzie jest częścią Plasmy 6."
+    need kpackagetool6 "This tool is part of Plasma 6."
     ID="$(widget_id)"
     kpackagetool6 --type Plasma/Applet --remove "$ID"
     rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/$ID.svg"
@@ -140,13 +154,13 @@ PY
     ;;
   widget-view)
     need_widget
-    need plasmoidviewer "Zainstaluj pakiet plasma-sdk."
+    need plasmoidviewer "Install the plasma-sdk package."
     plasmoidviewer -a "$WIDGET" "$@"
     ;;
   widget-test)
     if ! py -c "import PySide6.QtQml, pytest" 2>/dev/null; then
-      echo "Brak PySide6 lub pytest. Zainstaluj: pip install -r widget/requirements-dev.txt" >&2
-      echo "(do venv: backend/.venv/bin/pip install -r widget/requirements-dev.txt)" >&2
+      echo "Missing PySide6 or pytest. Install: pip install -r widget/requirements-dev.txt" >&2
+      echo "(into the venv: backend/.venv/bin/pip install -r widget/requirements-dev.txt)" >&2
       exit 1
     fi
     QT_QPA_PLATFORM=offscreen py -m pytest "$ROOT/widget/tests" "$@"
@@ -155,7 +169,7 @@ PY
     usage
     ;;
   *)
-    echo "Nieznane polecenie: $cmd" >&2
+    echo "Unknown command: $cmd" >&2
     usage >&2
     exit 1
     ;;

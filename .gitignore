@@ -1,8 +1,8 @@
-# Sekrety i konfiguracja lokalna (docs/TUYA_API.md §13)
+# Secrets and local configuration (docs/TUYA_API.md §13)
 .env
 config.toml
 
-# Logi i cache
+# Logs and cache
 *.log
 *.sqlite3
 *.db
@@ -12,7 +12,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 
-# Raporty z tools/energia_wszystko.py (docs/TUYA_API.md §8)
+# Reports from tools/energia_wszystko.py (docs/TUYA_API.md §8)
 dzis.txt
 wczoraj.txt
 tydzien.txt
@@ -20,13 +20,13 @@ miesiac.txt
 rok.txt
 total.txt
 
-# Paczki widgetu
+# Widget packages
 *.plasmoid
 dist/
 
-# Zewnętrzne repozytorium referencyjne (ma własny .git)
+# External reference repository (has its own .git)
 ha-ledvance-tuya-resync-localkey/
 
-# Lokalny skrypt testowy z kluczami urządzenia
+# Local test script with device keys
 test.py
 energia.csv

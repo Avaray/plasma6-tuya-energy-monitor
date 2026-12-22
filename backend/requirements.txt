@@ -1,9 +1,12 @@
-# Historia z chmury Tuya (docs/TUYA_API.md §3)
-requests
-pycryptodome
+# Requires Python >= 3.11 (tomllib in the standard library). Versions pinned to those
+# verified in a working environment; update consciously together with the tests.
 
-# Odczyty na żywo z gniazdka (PLAN.md, etap 2)
-tinytuya
+# History from the Tuya cloud (docs/TUYA_API.md §3)
+requests==2.34.2
+pycryptodome==4.8.0
 
-# Hasło w Secret Service / KWallet (PLAN.md, etap 3)
-keyring
+# Live readings from the socket (docs/PROJECT.md, stage 2)
+tinytuya==1.22.0
+
+# Password in Secret Service / KWallet (docs/PROJECT.md, stage 3)
+keyring==25.7.0

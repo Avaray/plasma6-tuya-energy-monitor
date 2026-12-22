@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Instalator projektu Monitor energii (PLAN.md, etap 9):
-#   1. tworzy backend/.venv i instaluje zależności Pythona,
-#   2. przygotowuje wzór ~/.config/energy-monitor/config.toml (jeśli nie istnieje),
-#   3. instaluje jednostkę systemd --user z faktycznymi ścieżkami repozytorium,
-#   4. instaluje lub aktualizuje widget Plasma 6 (kpackagetool6).
+# Energy Monitor project installer (docs/PROJECT.md, stage 9):
+#   1. creates backend/.venv and installs the Python dependencies,
+#   2. prepares the ~/.config/energy-monitor/config.toml template (if it does not exist),
+#   3. installs the systemd --user unit with the real repository paths,
+#   4. installs or updates the Plasma 6 widget (kpackagetool6).
 #
-# Użycie: scripts/install.sh [--skip-widget] [--skip-systemd] [--enable-service]
+# Usage: scripts/install.sh [--skip-widget] [--skip-systemd] [--enable-service]
+#                             [--non-interactive]
+# With a fresh template configuration and an available terminal, the installer asks
+# for the socket/account data and enables the service right away (unless --non-interactive
+# or ENERGY_MONITOR_NONINTERACTIVE=1).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,49 +27,129 @@ WIDGET="${WIDGET_META:+$(dirname "$WIDGET_META")}"
 SKIP_WIDGET=0
 SKIP_SYSTEMD=0
 ENABLE_SERVICE=0
+SERVICE_STARTED=0
+NONINTERACTIVE="${ENERGY_MONITOR_NONINTERACTIVE:-0}"
 
 for arg in "$@"; do
   case "$arg" in
     --skip-widget) SKIP_WIDGET=1 ;;
     --skip-systemd) SKIP_SYSTEMD=1 ;;
     --enable-service) ENABLE_SERVICE=1 ;;
+    --non-interactive) NONINTERACTIVE=1 ;;
     -h|--help)
-      echo "Użycie: scripts/install.sh [--skip-widget] [--skip-systemd] [--enable-service]"
+      echo "Usage: scripts/install.sh [--skip-widget] [--skip-systemd] [--enable-service] [--non-interactive]"
       exit 0
       ;;
     *)
-      echo "Nieznana opcja: $arg" >&2
+      echo "Unknown option: $arg" >&2
       exit 1
       ;;
   esac
 done
 
-echo "[1/4] Środowisko Python (backend/.venv)"
-command -v python3 >/dev/null 2>&1 || { echo "Brak polecenia python3." >&2; exit 1; }
+echo "[1/4] Python environment (backend/.venv)"
+command -v python3 >/dev/null 2>&1 || { echo "Missing python3 command." >&2; exit 1; }
+python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' || {
+  echo "Python >= 3.11 (tomllib) is required. Install a newer Python and run again." >&2
+  exit 1
+}
 if [[ ! -x "$VENV/bin/python" ]]; then
-  python3 -m venv "$VENV"
+  if ! python3 -m venv "$VENV"; then
+    echo "Failed to create the venv. On Debian/Ubuntu also install: sudo apt-get install -y python3-venv" >&2
+    exit 1
+  fi
 fi
 "$VENV/bin/python" -m pip install --upgrade pip
 "$VENV/bin/python" -m pip install -r "$BACKEND/requirements.txt"
 
-echo "[2/4] Konfiguracja ($CONFIG_FILE)"
+echo "[2/4] Configuration ($CONFIG_FILE)"
 mkdir -p "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR"
 if [[ ! -f "$CONFIG_FILE" ]]; then
   cp "$BACKEND/config.example.toml" "$CONFIG_FILE"
   chmod 600 "$CONFIG_FILE"
-  echo "  Utworzono wzór: $CONFIG_FILE (chmod 600)."
-  echo "  Uzupełnij dev_id, ip, local_key i username, potem uruchom:"
+  echo "  Template created: $CONFIG_FILE (chmod 600)."
+  echo "  Fill in dev_id, ip, local_key and username, then run:"
   echo "    $VENV/bin/python -m energy_backend.config set-password"
 else
   chmod 600 "$CONFIG_FILE"
-  echo "  Istniejąca konfiguracja zachowana: $CONFIG_FILE"
+  echo "  Existing configuration kept: $CONFIG_FILE"
+fi
+
+# Fresh template -> ask for the data (only with an available terminal).
+prompt_read() {
+  local var="$1" label="$2" default="${3:-}" hidden="${4:-0}" reply=""
+  if [[ "$hidden" == 1 ]]; then
+    read -r -s -p "$label" reply </dev/tty || reply=""
+    echo "" >&2
+  else
+    read -r -p "$label" reply </dev/tty || reply=""
+  fi
+  [[ -z "$reply" && -n "$default" ]] && reply="$default"
+  printf -v "$var" '%s' "$reply"
+}
+
+HAS_TTY=0
+if [[ -t 0 ]] || { (exec 3</dev/tty) 2>/dev/null; }; then
+  HAS_TTY=1
+fi
+if [[ "$NONINTERACTIVE" != 1 && "$HAS_TTY" == 1 ]] \
+    && grep -qE 'ENTER_YOUR|your@email' "$CONFIG_FILE"; then
+  echo "  The configuration is still a template — enter the data (empty Enter = skip/default):"
+  prompt_read CFG_IP "  Socket IP address [192.168.0.50]: " "192.168.0.50"
+  prompt_read CFG_DEV_ID "  Socket dev_id: "
+  prompt_read CFG_LOCAL_KEY "  Socket local_key: " "" 1
+  prompt_read CFG_USERNAME "  LEDVANCE/Tuya account e-mail: "
+  prompt_read CFG_COUNTRY "  Account country code [48]: " "48"
+  prompt_read CFG_PASSWORD "  LEDVANCE/Tuya account password: " "" 1
+  if [[ "$CFG_COUNTRY" =~ ^[0-9]+$ ]]; then
+    CFG_COUNTRY_OK="$CFG_COUNTRY"
+  else
+    echo "  Skipping the country code (not a number): $CFG_COUNTRY" >&2
+    CFG_COUNTRY_OK=""
+  fi
+  if ! CFG_IP="$CFG_IP" CFG_DEV_ID="$CFG_DEV_ID" CFG_LOCAL_KEY="$CFG_LOCAL_KEY" \
+      CFG_USERNAME="$CFG_USERNAME" CFG_COUNTRY="$CFG_COUNTRY_OK" \
+      "$VENV/bin/python" - "$BACKEND" "$CONFIG_FILE" <<'PY'
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from energy_backend.config import update_config_file
+kwargs = {}
+for env, key in (("CFG_IP", "ip"), ("CFG_DEV_ID", "dev_id"),
+                 ("CFG_LOCAL_KEY", "local_key"), ("CFG_USERNAME", "username")):
+    if os.environ.get(env):
+        kwargs[key] = os.environ[env]
+if os.environ.get("CFG_COUNTRY"):
+    kwargs["country_code"] = int(os.environ["CFG_COUNTRY"])
+update_config_file(sys.argv[2], **kwargs)
+PY
+  then
+    echo "  Failed to save the configuration! Fill it in manually: $CONFIG_FILE" >&2
+  fi
+  if [[ -n "${CFG_PASSWORD:-}" && -n "${CFG_USERNAME:-}" ]]; then
+    if CFG_PASSWORD="$CFG_PASSWORD" "$VENV/bin/python" - "$BACKEND" "$CFG_USERNAME" <<'PY'
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from energy_backend.config import store_password
+store_password(sys.argv[2], os.environ["CFG_PASSWORD"])
+PY
+    then
+      echo "  Password saved to the keyring."
+    else
+      echo "  Failed to save the password to the keyring. Save it later:" >&2
+      echo "    (cd backend && .venv/bin/python -m energy_backend.config set-password)" >&2
+    fi
+  fi
+  unset CFG_PASSWORD
+  if [[ "$SKIP_SYSTEMD" -eq 0 ]]; then
+    ENABLE_SERVICE=1
+  fi
 fi
 
 if [[ "$SKIP_SYSTEMD" -eq 0 ]]; then
-  echo "[3/4] Jednostka systemd --user ($SERVICE_DST)"
+  echo "[3/4] systemd --user unit ($SERVICE_DST)"
   mkdir -p "$SYSTEMD_DIR"
-  # Podstawiamy rzeczywistą ścieżkę do repozytorium zamiast domyślnej %h/projekt-energii.
+  # Substitute the real repository path for the default %h/projekt-energii.
   sed \
     -e "s|^WorkingDirectory=.*|WorkingDirectory=$BACKEND|" \
     -e "s|^ExecStart=.*|ExecStart=$VENV/bin/python -m energy_backend.main|" \
@@ -74,26 +158,27 @@ if [[ "$SKIP_SYSTEMD" -eq 0 ]]; then
     if systemctl --user daemon-reload 2>/dev/null; then
       if [[ "$ENABLE_SERVICE" -eq 1 ]]; then
         systemctl --user enable --now "$SERVICE_NAME"
-        echo "  Usługa włączona i uruchomiona: $SERVICE_NAME"
+        SERVICE_STARTED=1
+        echo "  Service enabled and started: $SERVICE_NAME"
       else
-        echo "  Po uzupełnieniu konfiguracji i hasła uruchom:"
+        echo "  Once the configuration and password are filled in, run:"
         echo "    systemctl --user enable --now $SERVICE_NAME"
       fi
     else
-      echo "  Nie udało się połączyć z systemd --user; plik jednostki został zapisany."
-      echo "  W sesji użytkownika uruchom: systemctl --user daemon-reload && systemctl --user enable --now $SERVICE_NAME"
+      echo "  Could not connect to systemd --user; the unit file was saved."
+      echo "  In the user session run: systemctl --user daemon-reload && systemctl --user enable --now $SERVICE_NAME"
     fi
   else
-    echo "  Brak systemctl; plik jednostki został zapisany w $SERVICE_DST"
+    echo "  No systemctl; the unit file was saved to $SERVICE_DST"
   fi
 else
-  echo "[3/4] Jednostka systemd: pominięto (--skip-systemd)"
+  echo "[3/4] systemd unit: skipped (--skip-systemd)"
 fi
 
 if [[ "$SKIP_WIDGET" -eq 0 ]]; then
-  echo "[4/4] Widget Plasma 6"
+  echo "[4/4] Plasma 6 widget"
   if [[ -z "$WIDGET" ]]; then
-    echo "  Nie znaleziono paczki widgetu (widget/*/metadata.json)." >&2
+    echo "  Widget package not found (widget/*/metadata.json)." >&2
     exit 1
   fi
   if command -v kpackagetool6 >/dev/null 2>&1; then
@@ -105,13 +190,40 @@ if [[ "$SKIP_WIDGET" -eq 0 ]]; then
     fi
     kpackagetool6 --type Plasma/Applet --upgrade "$WIDGET" \
       || kpackagetool6 --type Plasma/Applet --install "$WIDGET"
-    echo "  Widget zainstalowany. Dodaj 'Monitor energii' na panel lub do zasobnika systemowego."
+    echo "  Widget installed. Add 'Energy Monitor' to a panel or to the system tray."
   else
-    echo "  Brak polecenia kpackagetool6 (wymagana Plasma 6)." >&2
+    echo "  Missing kpackagetool6 command (Plasma 6 required)." >&2
     exit 1
   fi
 else
-  echo "[4/4] Widget Plasma 6: pominięto (--skip-widget)"
+  echo "[4/4] Plasma 6 widget: skipped (--skip-widget)"
 fi
 
-echo "Gotowe."
+if [[ "$SERVICE_STARTED" -eq 1 ]]; then
+  echo "Verifying the backend (GET /health)..."
+  if ! "$VENV/bin/python" - "$BACKEND" "$CONFIG_FILE" <<'PY'
+import json, sys, time, urllib.request
+sys.path.insert(0, sys.argv[1])
+from energy_backend.config import load_config
+cfg = load_config(sys.argv[2])
+url = f"http://{cfg.server.host}:{cfg.server.port}/health"
+for _ in range(30):
+    try:
+        with urllib.request.urlopen(url, timeout=2) as resp:
+            data = json.load(resp)
+        print(f"  /health OK (socket online: {data.get('device_online')})")
+        raise SystemExit(0)
+    except SystemExit:
+        raise
+    except Exception:
+        time.sleep(0.5)
+print("  /health does not respond", file=sys.stderr)
+raise SystemExit(1)
+PY
+  then
+    echo "  Backend does not respond. See the journal: journalctl --user -u $SERVICE_NAME -n 50" >&2
+    exit 1
+  fi
+fi
+
+echo "Done."
