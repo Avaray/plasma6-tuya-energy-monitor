@@ -29,6 +29,8 @@ systemctl --user enable --now energy-backend.service                    # start 
 
 Then add the **Energy Monitor** widget to a panel or the system tray. Plug address, login and password can be changed later in the widget's settings (“Save to backend” / “Restart backend” buttons).
 
+Not sure your plug is supported? [Checking whether your plug works](docs/PROJECT.md#checking-whether-your-plug-works) describes the requirements (LEDVANCE SMART+ account, energy datapoints in the cloud and over the LAN) and a short probe procedure for testing a candidate device.
+
 ## 🛠️ Development
 
 ```bash

@@ -14,6 +14,7 @@ For a short introduction and installation instructions see the [README](../READM
 - [Configuration](#configuration)
 - [Widget](#widget)
 - [Installation](#installation)
+- [Checking whether your plug works](#checking-whether-your-plug-works)
 - [Publishing and forking on GitHub](#publishing-and-forking-on-github)
 - [Development](#development)
 - [Security model](#security-model)
@@ -85,7 +86,7 @@ backend/
     cloud.py                    # cloud history fetcher (one session)
     history.py                  # cache-first service + fetch queue/throttling
     store.py                    # SQLite cache + freshness rules
-    discovery.py                # LAN scan for Tuya plugs (TinyTuya UDP broadcasts; CLI + POST /discover)
+    discovery.py                # LAN plug discovery: passive UDP broadcasts + active ARP/credential probe (CLI + POST /discover)
     tuya/                       # vendored login/API layer (MIT, see tuya/LICENSE)
   tests/                        # backend test suite (fakes for Tuya cloud + plug)
   config.example.toml           # template for ~/.config/energy-monitor/config.toml
@@ -119,7 +120,7 @@ ruff.toml                       # lint configuration (vendored tuya/ excluded)
 | `cloud.py`      | `CloudFetcher`: translation of month-days / day-hours / year-months / total queries into mobile-API actions, error classification (rate limit vs. bad password vs. changed API), session reset on invalid session/password |
 | `history.py`    | `HistoryService`: cache-first answers, single-worker fetch queue, 2 s pause between requests, 60 s backoff after rate limiting, 60 s error-retry suppression, data-range discovery walking years backwards     |
 | `store.py`      | SQLite schema and freshness policy (below)                                                                                                                                                                     |
-| `discovery.py`  | `discover_plugs()`: LAN scan via TinyTuya's UDP broadcast listener (IP + device id from the broadcast; `local_key` only if TinyTuya already knows it), CLI with an interactive picker (`--interactive`)         |
+| `discovery.py`  | `discover_plugs()`: passive LAN scan via TinyTuya's UDP broadcast listener (IP + device id from the broadcast; `local_key` only if TinyTuya already knows it) **plus** active location of the configured plug — ARP neighbours (`ip neigh`) probed concurrently with its `dev_id`/`local_key` from `config.toml`, which works even when the router blocks broadcasts between the wired and wireless sides; CLI with an interactive picker (`--interactive`) and `--config` |
 | `tuya/`         | Vendored `TuyaAPI` login layer (RSA password encryption, request signing) from FlagX's upstream MIT project ([racinmat/ha-ledvance-tuya-resync-localkey](https://github.com/racinmat/ha-ledvance-tuya-resync-localkey)); treat as third-party code — lint-excluded, mostly covered by fake-API tests                           |
 
 All external dependencies (plug device, Tuya API, keyring) are injected through factories, which is what makes the whole backend testable offline.
@@ -286,6 +287,39 @@ cache in `~/.local/share/energy-monitor/` and the clone itself
 (`--keep-data` / `--keep-clone` to retain parts). Nothing else is left behind
 except the journal logs.
 
+## Checking whether your plug works
+
+The app was developed and verified against one device (LEDVANCE AC28208), but it is built on the generic Tuya mechanisms described in TUYA_API.md §1 and §6 — so other plugs can work too. A device is supported when **both** of these hold:
+
+- **Cloud statistics:** it reports energy increments on datapoint 17 (`add_ele`, type `sum`) to the Tuya cloud (this feeds the history views), under an account in the **LEDVANCE SMART+ app** (the vendored login uses that app's identifiers and the EU endpoint — a plug that exists only in another Tuya app, or in a non-EU region, will not be reachable this way);
+- **Live LAN readings:** it answers local queries with datapoints **18** (current, mA), **19** (power, 0.1 W) and **20** (voltage, 0.1 V) — the scales are confirmed on the AC28208 and assumed for everything else.
+
+To check a candidate plug, run through this once (the venv from Installation is assumed):
+
+1. **Find it on the LAN:**
+   ```bash
+   scripts/dev.sh discover --timeout 20   # add --json for machine-readable output
+   ```
+   A found entry gives you the IP address, `dev_id` and protocol version for free. Not finding anything does not prove incompatibility (plug off, AP/client isolation, another VLAN) — you can still go manual with the IP from your router/app. Either way, you still need the `local_key` from the app (TUYA_API.md §10); the scan cannot provide it. (Once a first config exists, `--config ~/.config/energy-monitor/config.toml` additionally locates that plug actively via ARP + a credential probe — the method the widget's “Find in network” button uses, immune to blocked broadcasts.)
+2. **Put it in the config:** fill `[device] ip`, `dev_id`, `local_key` (and `protocol_version` if discovery reported something other than `3.3`) and `[cloud] username` in `~/.config/energy-monitor/config.toml`, then store the account password:
+   ```bash
+   scripts/dev.sh check-config                                   # config shape, permissions, password source
+   (cd backend && .venv/bin/python -m energy_backend.config set-password)
+   ```
+3. **Live path:** `scripts/dev.sh probe-local` — look for raw replies whose `dps` contain `18`, `19` and `20` (partial replies with only the changed DPs are normal; the poller merges them) and interpreted values that make sense (around 230 V, power matching the attached load). Errors, missing DPs or wildly off scales (e.g. voltage shown as 23.0 or 2300) mean this device's local protocol differs — live readings will not work.
+4. **Cloud path:** `scripts/dev.sh probe-cloud` — look for a successful login and numeric results for the grand total, the current month's days and the year's months. `USER_PASSWD_WRONG` means the stored password is wrong; `API_NOT_FOUND`/`ILLEGAL_ACCESS` means the statistics actions are unavailable for this device/account; `REQUEST_TOO_FREQUENTLY…` means you hit the login limit — wait a minute and do not loop the probe (TUYA_API.md §9, §12).
+
+Reading the results:
+
+| `probe-local` | `probe-cloud` | What you get |
+| ------------- | ------------- | ------------ |
+| ok            | ok            | Full support: live chart and history, as with the AC28208 |
+| ok            | fails         | Live chart only; history views show the cloud error |
+| fails         | ok            | History only; the widget reports the socket offline |
+| fails         | fails         | Not supported (different app/region/protocol, or no energy metering) |
+
+One more caveat: even when both probes pass, the 10 Wh rounding of cloud data and the exact DP scales were only ever confirmed on the reference plug — compare the probe totals with the LEDVANCE app for a day or two before relying on the numbers.
+
 ## Publishing and forking on GitHub
 
 The project is published at [github.com/Avaray/plasma6-tuya-energy-monitor](https://github.com/Avaray/plasma6-tuya-energy-monitor); the one-command installer in [README](../README.md) and `scripts/bootstrap.sh` clones that repository.
@@ -341,7 +375,7 @@ Backend tests use fakes for the plug (`backend/tests/fake_tuya.py` device) and t
 | Widget changes not visible after upgrade             | Install with `scripts/dev.sh widget-install`, then restart plasmashell: `systemctl --user restart plasma-plasmashell.service`                                                                                   |
 | History errors mention the API may have changed      | The unofficial mobile API changed; see TUYA_API.md §12 and the error classification in `cloud.py`                                                                                                               |
 | Live values look scaled wrong                        | `scripts/dev.sh probe-local` prints raw DPs; scales live in `local.py` `Scales` (confirmed values in TUYA_API.md §1)                                                                                            |
-| Discovery finds no plug                              | The plug must be powered and broadcasting on the same LAN segment (UDP 6666/6667); a longer window helps (`scripts/dev.sh discover --timeout 20`). The scan fills IP + `dev_id` only — the `local_key` still has to be entered manually unless TinyTuya already knows it |
+| Discovery finds no plug                              | Passive broadcast listening (UDP 6666/6667) often hears nothing when broadcasts between the wired and wireless sides are blocked — the widget/installer therefore also locate the *configured* plug actively (ARP neighbours probed with its credentials over TCP; in the widget this needs a filled-in config). Retrying with a longer window helps the passive part (`scripts/dev.sh discover --timeout 20`, add `--config ~/.config/energy-monitor/config.toml` to include the active locate). The scan fills IP + `dev_id` only — the `local_key` still has to be entered manually unless TinyTuya already knows it |
 
 ## Known limitations and ideas
 
@@ -362,3 +396,7 @@ Risks accepted knowingly: the unofficial Tuya mobile API can change at any time 
   (MIT; see the module's `LICENSE` and `README.md` for local adaptations).
 - Widget icon bolt graphic: Material Symbols `bolt-boost` by **Google**
   (Apache License 2.0), via Iconify.
+- Settings-page discovery spinner (`contents/icons/pulse-rings-multiple.gif`):
+  the `pulse-rings-multiple` icon from SVG Spinners by **Utkarsh Verma**
+  (MIT), rendered from its SMIL-animated SVG to a GIF (Qt cannot animate
+  SMIL in an `Image`).
