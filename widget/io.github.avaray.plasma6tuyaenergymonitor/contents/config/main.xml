@@ -52,7 +52,7 @@
       <max>48</max>
     </entry>
     <entry name="maxPowerW" type="Int">
-      <label>Power treated as 100% of bar height (W); 0 = automatic from the visible window.</label>
+      <label>Power treated as 100% of bar height (watts); 0 = automatic from the visible window.</label>
       <default>0</default>
       <min>0</min>
       <max>20000</max>

@@ -47,7 +47,7 @@ var STRINGS_PL = {
     "Backend offline": "Backend offline",
     "Back to month view": "Wróć do widoku miesiąca",
     "Changing the address, login or password in the fields above sends nothing — click “Save to backend”.": "Zmiana adresu, loginu lub hasła w polach powyżej nic nie wysyła — kliknij „Zapisz w backendzie”.",
-    "Chart 100% scale (W, 0 = auto):": "Skala 100% wykresu (W, 0 = auto):",
+    "Chart 100% scale (watts, 0 = auto):": "Skala 100% wykresu (w watach, 0 = auto):",
     "Checking status…": "Sprawdzanie stanu…",
     "Connecting to backend…": "Łączenie z backendem…",
     "Currency symbol:": "Symbol waluty:",

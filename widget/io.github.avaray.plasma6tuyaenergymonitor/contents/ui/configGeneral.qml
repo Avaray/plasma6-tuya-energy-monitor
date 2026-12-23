@@ -326,9 +326,18 @@ KCMUtils.SimpleKCM {
                 enabled: !page.discovering
                 onClicked: page.findInNetwork()
             }
-            QQC2.BusyIndicator {
+            // "pulse-rings-multiple" spinner (SVG Spinners by Utkarsh Verma,
+            // MIT) rendered to a GIF: QML Image cannot play the SVG's SMIL
+            // animation. The stock BusyIndicator just looks like a cogwheel
+            // in the Breeze style.
+            AnimatedImage {
                 visible: page.discovering
-                running: visible
+                playing: visible
+                source: "../icons/pulse-rings-multiple.gif"
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                fillMode: Image.PreserveAspectFit
+                smooth: true
             }
         }
 
@@ -476,7 +485,7 @@ KCMUtils.SimpleKCM {
         QQC2.SpinBox {
             id: maxPowerSpin
 
-            Kirigami.FormData.label: History.tr(page.cfg_language, "Chart 100% scale (W, 0 = auto):")
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Chart 100% scale (watts, 0 = auto):")
             from: 0
             to: 20000
             stepSize: 50
