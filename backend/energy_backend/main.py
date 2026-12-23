@@ -32,7 +32,7 @@ from .config import (
     store_password,
     update_config_file,
 )
-from .discovery import discover_plugs
+from .discovery import KnownPlug, discover_plugs
 from .history import HistoryService
 from .livebuffer import LiveBuffer
 from .local import LocalPoller, poller_from_config
@@ -145,6 +145,24 @@ def build_app(
             raise ConfigError("No login to store the password for (save username first)")
         store_pw(resolved, password)
 
+    def discover_with_known_plug(timeout: float) -> list[dict[str, Any]]:
+        # The configured plug is located actively (ARP + credential probe) as
+        # well as passively: on networks where UDP broadcasts from the Wi-Fi
+        # side never reach this host, the passive scan alone finds nothing.
+        # The config is re-read per call, so a changed plug address/key or a
+        # replaced config is picked up without a backend restart.
+        try:
+            cfg = load_config(resolved_config_path)
+            known = KnownPlug(
+                dev_id=cfg.device.dev_id,
+                local_key=cfg.device.local_key,
+                version=cfg.device.protocol_version,
+                ip=cfg.device.ip,
+            )
+        except Exception:
+            known = None
+        return discover_plugs(timeout, known=known)
+
     api = Api(
         buffer,
         config.live.poll_interval_seconds,
@@ -158,7 +176,7 @@ def build_app(
         ),
         password_set=set_password,
         restart=restart_hook or _default_restart_hook,
-        discover=discover_plugs,
+        discover=discover_with_known_plug,
     )
     server = make_server(
         api.handle,

@@ -106,3 +106,107 @@ def test_discover_plugs_wraps_scanner_failures():
 
     with pytest.raises(DiscoveryError, match="permission denied"):
         discover_plugs(5, scanner=boom)
+
+
+# ---- locating the configured plug actively (ARP + credential probe) -----------------
+
+
+def test_parse_neighbors():
+    from energy_backend.discovery import parse_neighbors
+
+    text = (
+        "192.168.0.30 dev eno2 lladdr d4:a6:51:c0:40:a0 REACHABLE\n"
+        "192.168.0.1 dev eno2 lladdr 68:02:b8:97:cb:a5 DELAY\n"
+        "192.168.0.99 dev eno2 FAILED\n"
+        "garbage line\n"
+    )
+    assert parse_neighbors(text) == [
+        {"ip": "192.168.0.30", "mac": "d4:a6:51:c0:40:a0"},
+        {"ip": "192.168.0.1", "mac": "68:02:b8:97:cb:a5"},
+    ]
+    assert parse_neighbors("") == []
+
+
+def test_mac_from_dev_id():
+    from energy_backend.discovery import mac_from_dev_id
+
+    assert mac_from_dev_id("aaaaaaaaD4A651C040A0") == "d4:a6:51:c0:40:a0"
+    assert mac_from_dev_id("bfa7e1719499a7db7dy3as") is None  # not 20 hex chars
+    assert mac_from_dev_id("short") is None
+    assert mac_from_dev_id("") is None
+
+
+def test_locate_known_plug_prefers_mac_match_over_other_candidates():
+    from energy_backend.discovery import KnownPlug, locate_known_plug
+
+    known = KnownPlug(dev_id="aaaaaaaaD4A651C040A0", local_key="key123", version="3.3", ip="192.168.0.99")
+    neighbors = [
+        {"ip": "192.168.0.1", "mac": "68:02:b8:97:cb:a5"},
+        {"ip": "192.168.0.30", "mac": "d4:a6:51:c0:40:a0"},
+    ]
+    probed = []
+
+    def prober(ip, timeout):
+        probed.append(ip)
+        return ip in ("192.168.0.1", "192.168.0.30")  # both answer, the MAC match must win
+
+    found = locate_known_plug(known, neighbors, prober, budget=5.0)
+    assert found == {
+        "ip": "192.168.0.30",
+        "dev_id": "aaaaaaaaD4A651C040A0",
+        "version": "3.3",
+        "name": "",
+        "local_key": "key123",
+    }
+    assert "192.168.0.99" in probed  # the configured IP is tried too
+
+
+def test_discover_plugs_finds_known_plug_even_when_broadcasts_are_blocked():
+    from energy_backend.discovery import KnownPlug
+
+    known = KnownPlug(dev_id="dev123", local_key="key123", version="3.3", ip="192.168.0.30")
+
+    def fake_scanner(**kwargs):
+        assert 0 < kwargs["scantime"] <= 10
+        return {}  # the router blocks the broadcasts: the passive scan hears nothing
+
+    out = discover_plugs(
+        10,
+        scanner=fake_scanner,
+        known=known,
+        neighbors=lambda: [{"ip": "192.168.0.30", "mac": "d4:a6:51:c0:40:a0"}],
+        prober=lambda ip, timeout: ip == "192.168.0.30",
+    )
+    assert out == [
+        {"ip": "192.168.0.30", "dev_id": "dev123", "version": "3.3", "name": "", "local_key": "key123"}
+    ]
+
+
+def test_discover_plugs_falls_back_to_passive_scan_when_probe_fails():
+    from energy_backend.discovery import KnownPlug
+
+    known = KnownPlug(dev_id="dev123", local_key="key123", version="3.3", ip="192.168.0.30")
+    out = discover_plugs(
+        10,
+        scanner=lambda **kw: {"192.168.0.77": raw_device(ip="192.168.0.77")},
+        known=known,
+        neighbors=lambda: [{"ip": "192.168.0.30", "mac": "d4:a6:51:c0:40:a0"}],
+        prober=lambda ip, timeout: False,
+    )
+    assert [d["ip"] for d in out] == ["192.168.0.77"]
+
+
+def test_discover_plugs_without_local_key_skips_active_probing():
+    from energy_backend.discovery import KnownPlug
+
+    known = KnownPlug(dev_id="dev123", local_key=None, version="3.3", ip="192.168.0.30")
+    probed = []
+    out = discover_plugs(
+        10,
+        scanner=lambda **kw: {},
+        known=known,
+        neighbors=lambda: [{"ip": "192.168.0.30", "mac": None}],
+        prober=lambda ip, timeout: probed.append(ip) or True,
+    )
+    assert out == []
+    assert probed == []  # cannot authenticate to the plug without its key: do not even try
