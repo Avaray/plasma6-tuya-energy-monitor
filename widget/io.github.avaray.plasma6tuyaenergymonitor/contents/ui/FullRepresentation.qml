@@ -436,6 +436,11 @@ ColumnLayout {
                     }
                     const avgLabel = full.isDayView ? History.tr(full.language, "Avg/hour") : (full.isYearView ? History.tr(full.language, "Avg/month") : History.tr(full.language, "Avg/day"))
                     let line = avgLabel + ": " + History.formatKwh(full.activeSummary.averageKwh, full.language)
+                    if (full.isDayView && full.activeSummary.peak) {
+                        line += " · " + History.tr(full.language, "Max: %1 (%2)",
+                                                     History.formatKwh(full.activeSummary.peak.kwh, full.language),
+                                                     full.activeSummary.peak.label)
+                    }
                     if (full.activeSummary.missing > 0) {
                         line += " · " + History.tr(full.language, "missing: %1", full.activeSummary.missing)
                     }

@@ -50,6 +50,7 @@ var STRINGS_PL = {
     "Avg/day": "Śr./dzień",
     "Avg/hour": "Śr./godzinę",
     "Avg/month": "Śr./miesiąc",
+    "Max: %1 (%2)": "Maks.: %1 (%2)",
     "Backend address:": "Adres backendu:",
     "Backend does not respond": "Backend nie odpowiada",
     "Backend error (HTTP %1)": "Błąd backendu (HTTP %1)",

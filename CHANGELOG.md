@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Day summary in the history view now also shows the maximum hourly
+  consumption next to the average (e.g. "Avg/hour: 0.29 kWh · Max: 0.62 kWh (14:00)").

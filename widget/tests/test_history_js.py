@@ -66,6 +66,7 @@ def test_tr_translates_pl_and_substitutes_placeholders(call):
     assert call("tr", "pl", "live: %1 · cloud: %2", "a", "b") == "live: a · chmura: b"
     assert call("tr", "en", "Socket online") == "Socket online"
     assert call("tr", "pl", "No such source string") == "No such source string"
+    assert call("tr", "pl", "Max: %1 (%2)", "0,62 kWh", "14:00") == "Maks.: 0,62 kWh (14:00)"
 
 
 def test_month_and_weekday_names_follow_lang_arg(call):
