@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Effects
 import QtQuick.Layouts
 
 import org.kde.kirigami as Kirigami
@@ -23,7 +24,12 @@ KCMUtils.SimpleKCM {
     // its value to the property, writes back on user modification, and commits
     // typed text on focus loss — so Apply always reads committed values.
     property int cfg_refreshSeconds: 5
-    property int cfg_barCount: 12
+    property int cfg_barCount: 4
+    // Popup live-chart bar count, synced from the combo box.
+    property int cfg_liveBarCount: 12
+    // Bar coloring scope ("off"/"both"/"tray"/"popup"), synced from the
+    // combo box index like cfg_language.
+    property string cfg_barColoring: "off"
     property int cfg_maxPowerW: 0
     property real cfg_pricePerKwh
     // The password is deliberately NOT a field alias: it reaches cfg_* (and disk) only
@@ -53,7 +59,9 @@ KCMUtils.SimpleKCM {
     property string cfg_languageDefault: "en"
     property string cfg_currencySymbolDefault: "zł"
     property int cfg_refreshSecondsDefault: 5
-    property int cfg_barCountDefault: 12
+    property int cfg_barCountDefault: 4
+    property int cfg_liveBarCountDefault: 12
+    property string cfg_barColoringDefault: "off"
     property int cfg_maxPowerWDefault: 0
     property real cfg_pricePerKwhDefault: 1.30
 
@@ -240,6 +248,8 @@ KCMUtils.SimpleKCM {
             currencyField.editText = page.cfg_currencySymbol
         }
         languageCombo.currentIndex = page.cfg_language === "pl" ? 1 : 0
+        liveBarCountCombo.currentIndex = History.LIVE_BAR_COUNTS.indexOf(History.normalizeLiveBarCount(page.cfg_liveBarCount))
+        barColoringCombo.currentIndex = Math.max(0, ["off", "both", "tray", "popup"].indexOf(page.cfg_barColoring))
         History.LANGUAGE = page.cfg_language
         fetchBackendConfig()
         page.settingsReady = true
@@ -248,7 +258,10 @@ KCMUtils.SimpleKCM {
     // Text fields deliberately without Layout.minimumWidth/fillWidth: content wider
     // than the settings window makes the KCM container scroll horizontally to
     // the focused field (the window "slides in from the right" on every click).
-    Kirigami.FormLayout {
+    Kirigami.FormLayout {        Kirigami.Separator {
+            Kirigami.FormData.label: History.tr(page.cfg_language, "General")
+            Kirigami.FormData.isSection: true
+        }
         QQC2.ComboBox {
             id: languageCombo
 
@@ -261,77 +274,16 @@ KCMUtils.SimpleKCM {
                 }
             }
         }
-
-        QQC2.SpinBox {
-            id: priceSpin
-
-            Kirigami.FormData.label: History.tr(page.cfg_language, "Price per 1 kWh:")
-
-            from: 0
-            to: 100 * page.priceFactor
-            stepSize: page.priceFactor / 100
-            editable: true
-            value: Math.round(page.cfg_pricePerKwh * page.priceFactor)
-
-            validator: DoubleValidator {
-                bottom: priceSpin.from / page.priceFactor
-                top: priceSpin.to / page.priceFactor
-                decimals: 4
-                locale: priceSpin.locale.name
-            }
-            textFromValue: (value, locale) => Number(value / page.priceFactor).toLocaleString(locale, "f", 4)
-            valueFromText: (text, locale) => {
-                try {
-                    return Math.round(Number.fromLocaleString(locale, text) * page.priceFactor)
-                } catch (e) {
-                    return priceSpin.value
-                }
-            }
-            onValueModified: page.cfg_pricePerKwh = value / page.priceFactor
-            onActiveFocusChanged: {
-                if (!activeFocus) {
-                    value = valueFromText(editText, locale)
-                }
-            }
-        }
-
-        QQC2.ComboBox {
-            id: currencyField
-
-            Kirigami.FormData.label: History.tr(page.cfg_language, "Currency symbol:")
-            // List as in the user's currency screenshot; editable also allows
-            // entering a custom symbol from outside the list.
-            editable: true
-            model: History.CURRENCIES
-            onEditTextChanged: {
-                if (page.settingsReady) {
-                    page.cfg_currencySymbol = editText
-                }
-            }
-        }
-
-        Item {
+        Kirigami.Separator {
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Plug")
             Kirigami.FormData.isSection: true
         }
-
-        QQC2.TextField {
-            id: backendUrlField
-
-            Kirigami.FormData.label: History.tr(page.cfg_language, "Backend address:")
-            placeholderText: "http://127.0.0.1:8787"
-        }
-
-        Item {
-            Kirigami.FormData.isSection: true
-        }
-
         QQC2.TextField {
             id: deviceIpField
 
             Kirigami.FormData.label: History.tr(page.cfg_language, "Socket address (IP):")
             placeholderText: "e.g. 192.168.0.50"
         }
-
         RowLayout {
             QQC2.Button {
                 text: History.tr(page.cfg_language, "Find in network")
@@ -339,21 +291,27 @@ KCMUtils.SimpleKCM {
                 enabled: !page.discovering
                 onClicked: page.findInNetwork()
             }
-            // "pulse-rings-multiple" spinner (SVG Spinners by Utkarsh Verma,
-            // MIT) rendered to a GIF: QML Image cannot play the SVG's SMIL
-            // animation. The stock BusyIndicator just looks like a cogwheel
-            // in the Breeze style.
+            // Bouncing loader GIF (pure white on transparency). MultiEffect
+            // colorization recolors it to the theme text color, so it stays
+            // visible on both light and dark color schemes. (A hand-written
+            // ShaderEffect would need a precompiled .qsb shader in Qt 6.)
+            // The stock BusyIndicator just looks like a cogwheel in Breeze.
             AnimatedImage {
                 visible: page.discovering
                 playing: visible
-                source: "../icons/pulse-rings-multiple.gif"
+                source: "../icons/loader-bounce-96.gif"
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                 Layout.preferredHeight: Kirigami.Units.iconSizes.small
                 fillMode: Image.PreserveAspectFit
                 smooth: true
+
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    colorization: 1.0
+                    colorizationColor: Kirigami.Theme.textColor
+                }
             }
         }
-
         QQC2.ComboBox {
             id: foundPlugCombo
 
@@ -368,14 +326,12 @@ KCMUtils.SimpleKCM {
                 }
             }
         }
-
         QQC2.TextField {
             id: deviceIdField
 
             Kirigami.FormData.label: History.tr(page.cfg_language, "Socket device ID:")
             placeholderText: History.tr(page.cfg_language, "from the app / network scan")
         }
-
         QQC2.TextField {
             id: localKeyField
 
@@ -383,14 +339,16 @@ KCMUtils.SimpleKCM {
             echoMode: TextInput.Password
             placeholderText: History.tr(page.cfg_language, "leave empty to keep the saved one")
         }
-
+        Kirigami.Separator {
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Tuya account")
+            Kirigami.FormData.isSection: true
+        }
         QQC2.TextField {
             id: cloudUsernameField
 
             Kirigami.FormData.label: History.tr(page.cfg_language, "Login (e-mail):")
             placeholderText: History.tr(page.cfg_language, "e.g. me@example.com")
         }
-
         QQC2.TextField {
             id: passwordField
 
@@ -398,11 +356,10 @@ KCMUtils.SimpleKCM {
             echoMode: TextInput.Password
             onTextChanged: {
                 if (page.settingsReady && savePasswordCheck.checked) {
-                    page.cfg_cloudPassword = text
+                    page.cfg_cloudPassword = passwordField.text
                 }
             }
         }
-
         QQC2.CheckBox {
             id: savePasswordCheck
 
@@ -430,14 +387,26 @@ KCMUtils.SimpleKCM {
             wrapMode: Text.WordWrap
             text: History.tr(page.cfg_language, "Warning: the checked password will be saved in the widget configuration as plain text. Any local process and any backup of the user profile will be able to read it. Without the check, the password goes only to the backend KWallet and the field will be cleared.")
         }
+        Kirigami.Separator {
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Backend")
+            Kirigami.FormData.isSection: true
+        }
+        QQC2.TextField {
+            id: backendUrlField
 
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Backend address:")
+            placeholderText: "http://127.0.0.1:8787"
+        }
+
+        Item {
+            Kirigami.FormData.isSection: true
+        }
         QQC2.CheckBox {
             id: restartCheck
 
             checked: true
             text: History.tr(page.cfg_language, "Restart backend after saving")
         }
-
         RowLayout {
             spacing: Kirigami.Units.smallSpacing
 
@@ -453,7 +422,6 @@ KCMUtils.SimpleKCM {
                 onClicked: page.doRestartBackend()
             }
         }
-
         QQC2.Label {
             Layout.maximumWidth: Kirigami.Units.gridUnit * 24
             wrapMode: Text.WordWrap
@@ -462,14 +430,16 @@ KCMUtils.SimpleKCM {
                                           : Kirigami.Theme.negativeTextColor
             text: page.backendStatusText
         }
-
         QQC2.Label {
             Layout.maximumWidth: Kirigami.Units.gridUnit * 24
             wrapMode: Text.WordWrap
             opacity: 0.75
             text: History.tr(page.cfg_language, "Changing the address, login or password in the fields above sends nothing — click “Save to backend”.")
         }
-
+        Kirigami.Separator {
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Live chart")
+            Kirigami.FormData.isSection: true
+        }
         QQC2.SpinBox {
             id: refreshSpin
 
@@ -483,13 +453,19 @@ KCMUtils.SimpleKCM {
                     page.cfg_refreshSeconds = value
                 }
             }
+            // NOTE: bare `editText` throws ReferenceError in this handler
+            // (seen in the plasmashell journal) - always use the spin id.
+            // The explicit cfg write matters too: committing the typed text
+            // here must reach cfg_* before Apply reads it.
             onActiveFocusChanged: {
                 if (!activeFocus) {
-                    value = valueFromText(editText, locale)
+                    value = valueFromText(refreshSpin.editText, locale)
+                }
+                if (page.settingsReady) {
+                    page.cfg_refreshSeconds = value
                 }
             }
         }
-
         QQC2.SpinBox {
             id: barCountSpin
 
@@ -503,9 +479,27 @@ KCMUtils.SimpleKCM {
                     page.cfg_barCount = value
                 }
             }
+            // NOTE: bare `editText` throws ReferenceError in this handler
+            // (seen in the plasmashell journal) - always use the spin id.
+            // The explicit cfg write matters too: committing the typed text
+            // here must reach cfg_* before Apply reads it.
             onActiveFocusChanged: {
                 if (!activeFocus) {
-                    value = valueFromText(editText, locale)
+                    value = valueFromText(barCountSpin.editText, locale)
+                }
+                if (page.settingsReady) {
+                    page.cfg_barCount = value
+                }
+            }
+        }
+        QQC2.ComboBox {
+            id: liveBarCountCombo
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Number of bars in the popup live chart:")
+            model: History.LIVE_BAR_COUNTS
+            onCurrentIndexChanged: {
+                if (page.settingsReady && currentIndex >= 0) {
+                    page.cfg_liveBarCount = History.LIVE_BAR_COUNTS[currentIndex]
                 }
             }
         }
@@ -524,9 +518,91 @@ KCMUtils.SimpleKCM {
                     page.cfg_maxPowerW = value
                 }
             }
+            // NOTE: bare `editText` throws ReferenceError in this handler
+            // (seen in the plasmashell journal) - always use the spin id.
+            // The explicit cfg write matters too: committing the typed text
+            // here must reach cfg_* before Apply reads it.
             onActiveFocusChanged: {
                 if (!activeFocus) {
-                    value = valueFromText(editText, locale)
+                    value = valueFromText(maxPowerSpin.editText, locale)
+                }
+                if (page.settingsReady) {
+                    page.cfg_maxPowerW = value
+                }
+            }
+        }
+
+        QQC2.ComboBox {
+            id: barColoringCombo
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Bar coloring:")
+            model: [
+                History.tr(page.cfg_language, "Off"),
+                History.tr(page.cfg_language, "System tray and popup window"),
+                History.tr(page.cfg_language, "System tray only"),
+                History.tr(page.cfg_language, "Popup window only")
+            ]
+            onCurrentIndexChanged: {
+                if (page.settingsReady && currentIndex >= 0) {
+                    page.cfg_barColoring = ["off", "both", "tray", "popup"][currentIndex]
+                }
+            }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Costs")
+            Kirigami.FormData.isSection: true
+        }
+        QQC2.SpinBox {
+            id: priceSpin
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Price per 1 kWh:")
+
+            from: 0
+            to: 100 * page.priceFactor
+            stepSize: page.priceFactor / 100
+            editable: true
+            value: Math.round(page.cfg_pricePerKwh * page.priceFactor)
+
+            validator: DoubleValidator {
+                bottom: priceSpin.from / page.priceFactor
+                top: priceSpin.to / page.priceFactor
+                decimals: 4
+                locale: priceSpin.locale.name
+            }
+            textFromValue: (value, locale) => Number(value / page.priceFactor).toLocaleString(locale, "f", 4)
+            valueFromText: (text, locale) => {
+                try {
+                    return Math.round(Number.fromLocaleString(locale, text) * page.priceFactor)
+                } catch (e) {
+                    return priceSpin.value
+                }
+            }
+            onValueModified: page.cfg_pricePerKwh = value / page.priceFactor
+            // NOTE: bare `editText` throws ReferenceError in this handler
+            // (seen in the plasmashell journal) - always use the spin id.
+            // The explicit cfg write matters too: committing the typed text
+            // here must reach cfg_* before Apply reads it.
+            onActiveFocusChanged: {
+                if (!activeFocus) {
+                    value = valueFromText(priceSpin.editText, locale)
+                }
+                if (page.settingsReady) {
+                    page.cfg_pricePerKwh = value / page.priceFactor
+                }
+            }
+        }
+        QQC2.ComboBox {
+            id: currencyField
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Currency symbol:")
+            // List as in the user's currency screenshot; editable also allows
+            // entering a custom symbol from outside the list.
+            editable: true
+            model: History.CURRENCIES
+            onEditTextChanged: {
+                if (page.settingsReady) {
+                    page.cfg_currencySymbol = currencyField.editText
                 }
             }
         }
