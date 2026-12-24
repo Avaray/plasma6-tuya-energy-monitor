@@ -61,12 +61,22 @@ PlasmoidItem {
     readonly property bool hasReading: powerValues.length > 0
     readonly property real latestPower: hasReading ? powerValues[powerValues.length - 1] : 0
     readonly property bool deviceOnline: health ? health.device_online === true : backendOnline
+
+    // False only when the backend itself reports an incomplete setup
+    // (/health "configured": false, e.g. template config in degraded mode).
+    // An older backend without the field is treated as configured.
+    readonly property bool configured: health ? (health.configured !== undefined ? health.configured === true : true) : true
+
+    // Set when the user chooses "Browse history" on an offline/first-run
+    // screen: cached periods stay browsable even while the plug is offline
+    // or not configured yet. Reset whenever the popup closes.
+    property bool historyMode: false
     readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     // Widget UI language ("en" default, "pl"); History.tr() calls read this
     // property, so changing it in settings re-evaluates the bindings.
     readonly property string language: Plasmoid.configuration.language
 
-    Plasmoid.icon: "preferences-system-power"
+    Plasmoid.icon: "io.github.avaray.plasma6tuyaenergymonitor"
     // Active status: the icon is visible in the tray, not hidden among hidden entries.
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
 
@@ -134,6 +144,10 @@ PlasmoidItem {
         dayStatus: root.dayStatus
         dayError: root.dayError
 
+        configured: root.configured
+        hasHistory: root.firstMonth !== null
+        historyMode: root.historyMode
+
         onRefreshRequested: root.refreshAll()
         onRetryRequested: root.refreshCurrentView()
         onShiftMonthRequested: delta => root.shiftMonth(delta)
@@ -143,6 +157,16 @@ PlasmoidItem {
         onToggleViewModeRequested: root.toggleViewMode()
         onOpenDayRequested: iso => root.openDay(iso)
         onBackToMonthRequested: root.backToMonth()
+        onOpenSettingsRequested: {
+            const configureAction = Plasmoid.internalAction("configure")
+            if (configureAction) {
+                configureAction.trigger()
+            }
+        }
+        onBrowseHistoryRequested: {
+            root.historyMode = true
+            root.refreshCurrentView()
+        }
     }
 
     // ---- HTTP communication -----------------------------------------------------
@@ -594,6 +618,7 @@ PlasmoidItem {
             monthRetry.stop()
             yearRetry.stop()
             dayRetry.stop()
+            root.historyMode = false
         }
     }
 

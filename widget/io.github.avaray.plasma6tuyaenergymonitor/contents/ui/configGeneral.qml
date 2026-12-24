@@ -129,6 +129,9 @@ KCMUtils.SimpleKCM {
             if (!deviceIpField.text && data.ip) {
                 deviceIpField.text = data.ip
             }
+            if (!deviceIdField.text && data.dev_id && data.dev_id.indexOf("ENTER_YOUR") !== 0) {
+                deviceIdField.text = data.dev_id
+            }
             if (!cloudUsernameField.text && data.username) {
                 cloudUsernameField.text = data.username
             }
@@ -182,6 +185,14 @@ KCMUtils.SimpleKCM {
         if (user.length > 0) {
             configPayload.username = user
         }
+        const devId = deviceIdField.text.trim()
+        if (devId.length > 0) {
+            configPayload.dev_id = devId
+        }
+        const localKey = localKeyField.text
+        if (localKey.length > 0) {
+            configPayload.local_key = localKey
+        }
         const afterPassword = function () {
             if (!savePasswordCheck.checked) {
                 passwordField.text = ""
@@ -194,6 +205,8 @@ KCMUtils.SimpleKCM {
             }
         }
         const afterConfig = function () {
+            // The local key now lives only in the backend config file.
+            localKeyField.text = ""
             if (password.length > 0) {
                 const passwordPayload = { password: password }
                 if (user.length > 0) {
@@ -354,6 +367,21 @@ KCMUtils.SimpleKCM {
                     deviceIpField.text = page.foundPlugs[currentIndex].ip
                 }
             }
+        }
+
+        QQC2.TextField {
+            id: deviceIdField
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Socket device ID:")
+            placeholderText: History.tr(page.cfg_language, "from the app / network scan")
+        }
+
+        QQC2.TextField {
+            id: localKeyField
+
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Socket local key:")
+            echoMode: TextInput.Password
+            placeholderText: History.tr(page.cfg_language, "leave empty to keep the saved one")
         }
 
         QQC2.TextField {

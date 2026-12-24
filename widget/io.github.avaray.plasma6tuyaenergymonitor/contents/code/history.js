@@ -46,6 +46,7 @@ var STRINGS_PL = {
     "Backend is restarting… wait a few seconds and refresh the widget.": "Backend jest restartowany… poczekaj kilka sekund i odśwież widget.",
     "Backend offline": "Backend offline",
     "Back to month view": "Wróć do widoku miesiąca",
+    "Browse history": "Przeglądaj historię",
     "Changing the address, login or password in the fields above sends nothing — click “Save to backend”.": "Zmiana adresu, loginu lub hasła w polach powyżej nic nie wysyła — kliknij „Zapisz w backendzie”.",
     "Chart 100% scale (watts, 0 = auto):": "Skala 100% wykresu (w watach, 0 = auto):",
     "Checking status…": "Sprawdzanie stanu…",
@@ -62,6 +63,8 @@ var STRINGS_PL = {
     "fetched: %1": "pobrano: %1",
     "Fetching data from the cloud…": "Pobieranie danych z chmury…",
     "Fill in the socket address, login or password.": "Uzupełnij adres gniazdka, login lub hasło.",
+    "from the app / network scan": "z aplikacji / skanowania sieci",
+    "leave empty to keep the saved one": "pozostaw puste, aby zachować zapisany",
     "Find in network": "Znajdź w sieci",
     "Found %1 plug(s) in the network — choose one below.": "Znaleziono w sieci gniazdka (%1) — wybierz jedno poniżej.",
     "Found in the network:": "Znalezione w sieci:",
@@ -85,6 +88,7 @@ var STRINGS_PL = {
     "No readings in this period": "Brak odczytów w tym okresie",
     "No saved data": "Brak zapisanych danych",
     "Number of bars in the icon:": "Liczba słupków w ikonie:",
+    "Open settings": "Otwórz ustawienia",
     "Password:": "Hasło:",
     "Plug found: %1": "Znaleziono gniazdko: %1",
     "Previous day": "Poprzedni dzień",
@@ -96,11 +100,14 @@ var STRINGS_PL = {
     "Restart backend": "Uruchom ponownie backend",
     "Restart backend after saving": "Restartuj backend po zapisie",
     "Saved to the backend. The address and login take effect after a backend restart.": "Zapisano w backendzie. Adres i login zadziałają po restarcie backendu.",
+    "Set the plug address, device id, login and password in the settings to start measuring energy consumption.": "Ustaw adres gniazdka, identyfikator urządzenia, login i hasło w ustawieniach, aby zacząć mierzyć zużycie energii.",
     "Searching the network…": "Skanowanie sieci…",
     "Save to backend": "Zapisz w backendzie",
     "Show all months in the year": "Pokaż wszystkie miesiące w roku",
     "Show hourly breakdown": "Pokaż podział na godziny",
     "Socket address (IP):": "Adres gniazdka (IP):",
+    "Socket device ID:": "Identyfikator gniazdka (dev ID):",
+    "Socket local key:": "Klucz lokalny gniazdka:",
     "(socket offline)": "(gniazdko offline)",
     "Socket offline": "Gniazdko offline",
     "Socket online": "Gniazdko online",
@@ -110,7 +117,8 @@ var STRINGS_PL = {
     "Total: no data": "Suma: brak danych",
     "Try again": "Spróbuj ponownie",
     "Unknown cloud error": "Nieznany błąd chmury",
-    "Warning: the checked password will be saved in the widget configuration as plain text. Any local process and any backup of the user profile will be able to read it. Without the check, the password goes only to the backend KWallet and the field will be cleared.": "Uwaga: zaznaczone hasło zostanie zapisane w konfiguracji widgetu jako tekst jawny. Każdy lokalny proces oraz kopia zapasowa profilu użytkownika będą mogły je odczytać. Bez zaznaczenia hasło trafia wyłącznie do KWallet backendu i pole zostanie wyczyszczone."
+    "Warning: the checked password will be saved in the widget configuration as plain text. Any local process and any backup of the user profile will be able to read it. Without the check, the password goes only to the backend KWallet and the field will be cleared.": "Uwaga: zaznaczone hasło zostanie zapisane w konfiguracji widgetu jako tekst jawny. Każdy lokalny proces oraz kopia zapasowa profilu użytkownika będą mogły je odczytać. Bez zaznaczenia hasło trafia wyłącznie do KWallet backendu i pole zostanie wyczyszczone.",
+    "Widget not configured yet": "Widget nie jest jeszcze skonfigurowany"
 };
 
 function _lang(lang) {

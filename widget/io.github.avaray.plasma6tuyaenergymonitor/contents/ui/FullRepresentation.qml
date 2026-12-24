@@ -60,6 +60,17 @@ ColumnLayout {
     signal toggleViewModeRequested()
     signal openDayRequested(string iso)
     signal backToMonthRequested()
+    signal openSettingsRequested()
+    signal browseHistoryRequested()
+
+    // False when the backend reports an incomplete setup (first run): the
+    // popup then offers the settings instead of connection errors.
+    property bool configured: true
+    // True when the backend cache already holds some history (firstMonth set).
+    property bool hasHistory: false
+    // True after the user picks "Browse history" on an offline/first-run
+    // screen: cached periods are shown even while the plug is offline.
+    property bool historyMode: false
 
     readonly property real price: Plasmoid.configuration.pricePerKwh
     readonly property string currency: Plasmoid.configuration.currencySymbol
@@ -107,6 +118,8 @@ ColumnLayout {
 
     readonly property bool isYearView: viewMode === "year"
     readonly property bool isDayView: viewMode === "day"
+    // History content is shown when online, or in explicit offline-history mode.
+    readonly property bool showContent: online || historyMode
     readonly property string activeStatus: isDayView ? dayStatus : (isYearView ? yearStatus : monthStatus)
     readonly property string activeError: isDayView ? dayError : (isYearView ? yearError : monthError)
     readonly property var activeData: isDayView ? dayData : (isYearView ? yearData : monthData)
@@ -383,7 +396,7 @@ ColumnLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
-        visible: full.online && full.activeStatus === "ok"
+        visible: full.showContent && full.activeStatus === "ok"
         spacing: 2
 
         RowLayout {
@@ -444,25 +457,80 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
 
-        // Offline
-        Kirigami.PlaceholderMessage {
+        // Offline (configured, but the backend/plug cannot be reached).
+        // "Browse history" is offered next to "Try again" whenever the
+        // backend cache already holds some periods.
+        ColumnLayout {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.largeSpacing * 2
-            visible: !full.online
-            icon.name: "network-disconnect"
-            text: History.tr(full.language, "No connection to backend")
-            explanation: full.errorText
-            helpfulAction: Kirigami.Action {
-                text: History.tr(full.language, "Try again")
-                icon.name: "view-refresh"
-                onTriggered: full.refreshRequested()
+            visible: !full.showContent && full.configured
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.PlaceholderMessage {
+                Layout.fillWidth: true
+                icon.name: "network-disconnect"
+                text: History.tr(full.language, "No connection to backend")
+                explanation: full.errorText
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.Button {
+                    text: History.tr(full.language, "Try again")
+                    icon.name: "view-refresh"
+                    onClicked: full.refreshRequested()
+                }
+
+                QQC2.Button {
+                    visible: full.hasHistory
+                    text: History.tr(full.language, "Browse history")
+                    icon.name: "view-calendar-month"
+                    onClicked: full.browseHistoryRequested()
+                }
+            }
+        }
+
+        // First run: nothing configured yet. Retrying a connection is
+        // pointless — guide the user to the settings page instead (cached
+        // history, if any, remains browsable next to it).
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.largeSpacing * 2
+            visible: !full.showContent && !full.configured
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.PlaceholderMessage {
+                Layout.fillWidth: true
+                icon.name: "configure"
+                text: History.tr(full.language, "Widget not configured yet")
+                explanation: History.tr(full.language, "Set the plug address, device id, login and password in the settings to start measuring energy consumption.")
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.Button {
+                    text: History.tr(full.language, "Open settings")
+                    icon.name: "configure"
+                    onClicked: full.openSettingsRequested()
+                }
+
+                QQC2.Button {
+                    visible: full.hasHistory
+                    text: History.tr(full.language, "Browse history")
+                    icon.name: "view-calendar-month"
+                    onClicked: full.browseHistoryRequested()
+                }
             }
         }
 
         // Loading
         ColumnLayout {
             anchors.centerIn: parent
-            visible: full.online && (full.activeStatus === "loading" || full.activeStatus === "unknown")
+            visible: full.showContent && (full.activeStatus === "loading" || full.activeStatus === "unknown")
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.BusyIndicator {
@@ -481,7 +549,7 @@ ColumnLayout {
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.largeSpacing * 2
-            visible: full.online && full.activeStatus === "error"
+            visible: full.showContent && full.activeStatus === "error"
             icon.name: "dialog-error"
             text: History.tr(full.language, "Failed to fetch data")
             explanation: full.activeError
@@ -496,7 +564,7 @@ ColumnLayout {
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.largeSpacing * 2
-            visible: full.online && full.activeStatus === "ok" && full.activeSummary.count === 0 && !full.isYearView && !full.isDayView
+            visible: full.showContent && full.activeStatus === "ok" && full.activeSummary.count === 0 && !full.isYearView && !full.isDayView
             icon.name: "view-calendar-month"
             text: History.tr(full.language, "No data for this month")
             explanation: full.firstMonth
@@ -508,7 +576,7 @@ ColumnLayout {
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.largeSpacing * 2
-            visible: full.online && full.isDayView && full.activeStatus === "ok" && full.activeSummary.count === 0
+            visible: full.showContent && full.isDayView && full.activeStatus === "ok" && full.activeSummary.count === 0
             icon.name: "view-calendar-month"
             text: History.tr(full.language, "No hourly data for this day")
         }
@@ -516,7 +584,7 @@ ColumnLayout {
         // Day view: hourly bar chart + hour list
         ColumnLayout {
             anchors.fill: parent
-            visible: full.online && full.isDayView && full.activeStatus === "ok" && full.activeSummary.count > 0
+            visible: full.showContent && full.isDayView && full.activeStatus === "ok" && full.activeSummary.count > 0
             spacing: Kirigami.Units.smallSpacing
 
             BarChart {
@@ -639,7 +707,7 @@ ColumnLayout {
         // Month view: day list
         QQC2.ScrollView {
             anchors.fill: parent
-            visible: full.online && full.activeStatus === "ok" && !full.isYearView && !full.isDayView && full.activeSummary.count > 0
+            visible: full.showContent && full.activeStatus === "ok" && !full.isYearView && !full.isDayView && full.activeSummary.count > 0
             clip: true
             QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
@@ -744,7 +812,7 @@ ColumnLayout {
         // Year view: 12 months to choose from
         QQC2.ScrollView {
             anchors.fill: parent
-            visible: full.online && full.activeStatus === "ok" && full.isYearView
+            visible: full.showContent && full.activeStatus === "ok" && full.isYearView
             clip: true
             QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
@@ -813,7 +881,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        visible: full.online
+        visible: full.showContent
 
         QQC2.Label {
             Layout.fillWidth: true
