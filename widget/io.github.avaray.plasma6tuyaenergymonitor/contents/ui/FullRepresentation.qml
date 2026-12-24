@@ -133,7 +133,17 @@ ColumnLayout {
         if (!dayData || dayData.status !== "ok" || !Array.isArray(dayData.hours)) {
             return []
         }
-        return History.buildHourRows(dayData.hours, price)
+        var rows = History.buildHourRows(dayData.hours, price)
+        if (full.selectedDay === full.todayIso) {
+            // Hours that have not happened yet are not "missing data".
+            var currentHour = new Date().getHours()
+            for (var i = 0; i < rows.length; ++i) {
+                if (rows[i].hour > currentHour) {
+                    rows[i].isFuture = true
+                }
+            }
+        }
+        return rows
     }
     readonly property var hourValues: hourRows.map(row => row.kwh)
 
@@ -430,6 +440,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                 opacity: 0.75
+                // Wrap instead of clipping: for today the line is the
+                // longest (average + max + missing) and used to overflow.
+                wrapMode: Text.WordWrap
                 text: {
                     if (full.activeSummary.averageKwh === null) {
                         return History.tr(full.language, "No readings in this period")

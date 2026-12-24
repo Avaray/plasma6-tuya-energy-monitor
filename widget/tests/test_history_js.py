@@ -316,6 +316,9 @@ def test_summarize_hour_rows(call):
     assert summary["totalKwh"] == 0.3 and summary["totalCost"] == 0.39
     assert summary["count"] == 2 and summary["missing"] == 22
     assert summary["peak"]["hour"] == 9
+    # Ties resolve to the most recent hour (today's coarse cloud steps tie often).
+    rows = call("buildHourRows", [{"hour": 0, "kwh": 0.01}, {"hour": 10, "kwh": 0.01}], 1.3)
+    assert call("summarize", rows, 1.3)["peak"]["hour"] == 10
 
 
 def test_normalize_live_bar_count(call):

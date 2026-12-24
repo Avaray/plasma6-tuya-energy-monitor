@@ -11,3 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Day summary in the history view now also shows the maximum hourly
   consumption next to the average (e.g. "Avg/hour: 0.29 kWh · Max: 0.62 kWh (14:00)").
+- For the current day, future hours are not counted as missing and peak
+  ties resolve to the most recent hour, so today's maximum is shown
+  correctly instead of the first tied hour after midnight.

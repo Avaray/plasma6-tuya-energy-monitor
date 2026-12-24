@@ -412,7 +412,10 @@ function summarize(rows, price) {
         if (row.hasData) {
             hundredths += Math.round(row.kwh * 100);
             count += 1;
-            if (peak === null || row.kwh > peak.kwh) {
+            // ">=" so ties resolve to the most recent row: for today the
+            // cloud reports coarse 0.01 kWh steps, and the peak hour is
+            // more useful as the latest hour that reached the maximum.
+            if (peak === null || row.kwh >= peak.kwh) {
                 peak = row;
             }
         } else if (!row.isFuture) {
