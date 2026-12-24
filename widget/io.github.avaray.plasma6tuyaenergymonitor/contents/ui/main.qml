@@ -111,6 +111,7 @@ PlasmoidItem {
         online: root.backendOnline && root.deviceOnline
         barCount: Plasmoid.configuration.barCount
         maxPower: Plasmoid.configuration.maxPowerW
+        colorizeBars: Plasmoid.configuration.barColoring === "both" || Plasmoid.configuration.barColoring === "tray"
         vertical: root.isVertical
         onClicked: root.expanded = !root.expanded
     }
@@ -145,6 +146,7 @@ PlasmoidItem {
         dayError: root.dayError
 
         configured: root.configured
+        popupBarColoring: Plasmoid.configuration.barColoring === "both" || Plasmoid.configuration.barColoring === "popup"
         hasHistory: root.firstMonth !== null
         historyMode: root.historyMode
 
@@ -242,7 +244,11 @@ PlasmoidItem {
     }
 
     function refreshLive() {
-        request("/live?n=" + Plasmoid.configuration.barCount,
+        // One shared sample array feeds both the tray icon and the popup
+        // live chart, so fetch enough for the wider of the two windows.
+        const n = Math.max(Plasmoid.configuration.barCount,
+                           History.normalizeLiveBarCount(Plasmoid.configuration.liveBarCount))
+        request("/live?n=" + n,
             function (data) {
                 root.powerValues = Array.isArray(data.samples)
                     ? data.samples.map(sample => sample.power_w)

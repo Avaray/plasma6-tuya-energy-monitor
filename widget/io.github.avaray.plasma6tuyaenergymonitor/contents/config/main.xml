@@ -47,9 +47,19 @@
     </entry>
     <entry name="barCount" type="Int">
       <label>Number of bars in the icon chart.</label>
-      <default>12</default>
+      <default>4</default>
       <min>4</min>
       <max>48</max>
+    </entry>
+    <entry name="liveBarCount" type="Int">
+      <label>Number of bars in the popup live power chart (independent of the tray icon).</label>
+      <default>12</default>
+      <min>4</min>
+      <max>128</max>
+    </entry>
+    <entry name="barColoring" type="String">
+      <label>Color bars by percent of the fixed scale: off (default), both, tray or popup. Only works with maxPowerW set.</label>
+      <default>off</default>
     </entry>
     <entry name="maxPowerW" type="Int">
       <label>Power treated as 100% of bar height (watts); 0 = automatic from the visible window.</label>

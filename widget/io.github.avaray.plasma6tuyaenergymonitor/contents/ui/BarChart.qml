@@ -22,6 +22,25 @@ Item {
     property real maxPower: 0
     // The only place where we set the bar color (light green).
     property color barColor: "#6EE06E"
+    // Percentage coloring: with a fixed scale (maxPower > 0) bars at >= 75%
+    // of the scale turn warning yellow and >= 90% turn error red. Without a
+    // fixed scale the percentages would be meaningless, so it stays off.
+    property bool colorizeByPercent: false
+    property color warningColor: "#E6C229"
+    property color errorColor: "#EE5B5B"
+
+    function colorForValue(v) {
+        if (colorizeByPercent && maxPower > 0 && scaleMax > 0 && v > 0) {
+            const percent = v / scaleMax * 100
+            if (percent >= 90) {
+                return errorColor
+            }
+            if (percent >= 75) {
+                return warningColor
+            }
+        }
+        return barColor
+    }
 
     // Visible-window values: always exactly `barCount` numbers >= 0.
     readonly property var visibleValues: {
@@ -68,7 +87,7 @@ Item {
                 ? Math.max(1, Math.min(chart.height, Math.round(value / chart.scaleMax * chart.height)))
                 : 0
             y: chart.height - height
-            color: chart.barColor
+            color: chart.colorForValue(value)
         }
     }
 }

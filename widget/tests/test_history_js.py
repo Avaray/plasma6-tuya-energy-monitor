@@ -317,6 +317,13 @@ def test_summarize_hour_rows(call):
     assert summary["peak"]["hour"] == 9
 
 
+def test_normalize_live_bar_count(call):
+    for count in (4, 8, 12, 24, 48, 64, 128):
+        assert call("normalizeLiveBarCount", count) == count
+    for bad in (0, 5, 6, 16, 200, -4, None, "x"):
+        assert call("normalizeLiveBarCount", bad) == 12
+
+
 def test_summarize_year_ignores_future_months_in_missing_count(call):
     today = {"year": 2026, "month": 6, "day": 1}
     rows = call("buildYearRows", 2026, months({1: 10.0, 2: 20.0, 6: 5.0}), 1.0, today)

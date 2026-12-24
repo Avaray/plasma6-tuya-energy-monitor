@@ -30,6 +30,16 @@ var WEEKDAY_NAMES = WEEKDAY_NAMES_EN;
 // order). The ComboBox in configGeneral.qml uses this array.
 var CURRENCIES = ["€", "$", "£", "CHF", "kr.", "Kč", "Ft.", "zł",
                   "₺", "₴", "₸", "Rbl", "лв."];
+
+// Bar counts offered for the popup live chart. The backend buffer holds
+// about 15 minutes of samples (180 at the default 5 s poll), so even 128
+// bars are real samples, just densely packed.
+var LIVE_BAR_COUNTS = [4, 8, 12, 24, 48, 64, 128];
+
+function normalizeLiveBarCount(count) {
+    var n = Number(count);
+    return LIVE_BAR_COUNTS.indexOf(n) >= 0 ? n : 12;
+}
 var NBSP = "\u00a0";
 
 // Polish translations keyed by the English source string (the same strings
@@ -49,6 +59,18 @@ var STRINGS_PL = {
     "Browse history": "Przeglądaj historię",
     "Changing the address, login or password in the fields above sends nothing — click “Save to backend”.": "Zmiana adresu, loginu lub hasła w polach powyżej nic nie wysyła — kliknij „Zapisz w backendzie”.",
     "Chart 100% scale (watts, 0 = auto):": "Skala 100% wykresu (w watach, 0 = auto):",
+    "Bar coloring:": "Kolorowanie słupków:",
+    "Bars:": "Słupki:",
+    "Off": "Wyłączone",
+    "Popup window only": "Tylko w oknie historii",
+    "System tray and popup window": "W system tray oraz w oknie historii",
+    "System tray only": "Tylko w system tray",
+    "Number of bars in the popup live chart:": "Liczba słupków na wykresie na żywo w oknie:",
+    "Plug": "Gniazdko",
+    "Tuya account": "Konto Tuya",
+    "Backend": "Backend",
+    "Live chart": "Wykres na żywo",
+    "Costs": "Koszty",
     "Checking status…": "Sprawdzanie stanu…",
     "Connecting to backend…": "Łączenie z backendem…",
     "Currency symbol:": "Symbol waluty:",

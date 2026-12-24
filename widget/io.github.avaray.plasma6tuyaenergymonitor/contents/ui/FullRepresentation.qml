@@ -66,6 +66,8 @@ ColumnLayout {
     // False when the backend reports an incomplete setup (first run): the
     // popup then offers the settings instead of connection errors.
     property bool configured: true
+    // Percentage coloring of the popup live chart (settings scope).
+    property bool popupBarColoring: false
     // True when the backend cache already holds some history (firstMonth set).
     property bool hasHistory: false
     // True after the user picks "Browse history" on an offline/first-run
@@ -75,6 +77,9 @@ ColumnLayout {
     readonly property real price: Plasmoid.configuration.pricePerKwh
     readonly property string currency: Plasmoid.configuration.currencySymbol
     readonly property string language: Plasmoid.configuration.language
+    // Popup live-chart bars (independent of the tray icon count); an
+    // unsupported stored value falls back to 12.
+    readonly property int liveBarCount: History.normalizeLiveBarCount(Plasmoid.configuration.liveBarCount)
 
     Component.onCompleted: History.LANGUAGE = full.language
 
@@ -307,8 +312,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: Kirigami.Units.gridUnit * 3.5
         values: full.powerValues
-        barCount: Plasmoid.configuration.barCount
+        barCount: full.liveBarCount
         maxPower: Plasmoid.configuration.maxPowerW
+        colorizeByPercent: full.popupBarColoring
         opacity: full.online && full.deviceOnline ? 1.0 : 0.35
     }
 
@@ -802,7 +808,7 @@ ColumnLayout {
                         enabled: modelData.hasData
                         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onClicked: full.openDayRequested(modelData.date)
-                        QQC2.ToolTip.visible: hovered && modelData.hasData
+                        QQC2.ToolTip.visible: containsMouse && modelData.hasData
                         QQC2.ToolTip.text: History.tr(full.language, "Show hourly breakdown")
                     }
                 }

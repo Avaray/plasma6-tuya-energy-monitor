@@ -159,3 +159,24 @@ def test_narrow_chart_drops_the_gaps(qapp):
 def test_bar_color_is_configurable(qapp):
     chart = Chart(qapp, values=[1], barCount=1, barColor="#ff0000")
     assert chart.bars()[0].property("color").name() == "#ff0000"
+
+
+def colors(chart):
+    return [b.property("color").name() for b in chart.bars()]
+
+
+def test_percent_coloring_thresholds_with_fixed_scale(qapp):
+    chart = Chart(qapp, values=[50, 74, 75, 89, 90, 100, 120], barCount=7,
+                  maxPower=100, colorizeByPercent=True)
+    assert colors(chart) == [GREEN, GREEN, "#e6c229", "#e6c229", "#ee5b5b", "#ee5b5b", "#ee5b5b"]
+
+
+def test_percent_coloring_off_by_default(qapp):
+    chart = Chart(qapp, values=[75, 100], barCount=2, maxPower=100)
+    assert colors(chart) == [GREEN, GREEN]
+
+
+def test_percent_coloring_needs_fixed_scale(qapp):
+    # Auto scale (maxPower = 0): percentages are meaningless, no coloring.
+    chart = Chart(qapp, values=[75, 100], barCount=2, colorizeByPercent=True)
+    assert colors(chart) == [GREEN, GREEN]

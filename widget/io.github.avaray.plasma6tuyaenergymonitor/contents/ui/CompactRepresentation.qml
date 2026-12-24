@@ -12,8 +12,9 @@ Item {
 
     property var powerValues: []
     property bool online: false
-    property int barCount: 12
+    property int barCount: 4
     property real maxPower: 0
+    property bool colorizeBars: false
     property bool vertical: false
 
     signal clicked()
@@ -76,6 +77,7 @@ Item {
         values: compact.powerValues
         barCount: compact.barCount
         maxPower: compact.maxPower
+        colorizeByPercent: compact.colorizeBars
         // Dimmed when the backend does not respond.
         opacity: compact.online ? 1.0 : 0.35
     }
