@@ -14,3 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - For the current day, future hours are not counted as missing and peak
   ties resolve to the most recent hour, so today's maximum is shown
   correctly instead of the first tied hour after midnight.
+- Today's average and maximum live power (W) are tracked by the backend
+  from poller readings and shown in the popup header next to the current
+  power and in the tray tooltip.

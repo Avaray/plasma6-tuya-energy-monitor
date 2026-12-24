@@ -67,6 +67,8 @@ def test_tr_translates_pl_and_substitutes_placeholders(call):
     assert call("tr", "en", "Socket online") == "Socket online"
     assert call("tr", "pl", "No such source string") == "No such source string"
     assert call("tr", "pl", "Max: %1 (%2)", "0,62 kWh", "14:00") == "Maks.: 0,62 kWh (14:00)"
+    assert call("tr", "pl", "(avg %1 W · max %2 W)", 84, 412) == "(śr. 84 W · maks. 412 W)"
+    assert call("tr", "pl", "Today avg power: %1 W · max: %2 W (%3)", 84, 412, "14:02") == "Śr. moc dziś: 84 W · maks.: 412 W (14:02)"
 
 
 def test_month_and_weekday_names_follow_lang_arg(call):
@@ -335,3 +337,9 @@ def test_summarize_year_ignores_future_months_in_missing_count(call):
     assert summary["totalKwh"] == 35.0 and summary["count"] == 3
     assert summary["missing"] == 3  # March, April, May; future months do not count
     assert summary["peak"]["month"] == 2
+
+
+def test_format_hh_mm(call):
+    assert call("formatHhMm", None) == "--:--"
+    value = call("formatHhMm", 3661)
+    assert ":" in value and len(value) == 5

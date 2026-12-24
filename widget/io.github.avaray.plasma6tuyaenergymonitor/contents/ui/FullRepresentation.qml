@@ -66,6 +66,8 @@ ColumnLayout {
     // False when the backend reports an incomplete setup (first run): the
     // popup then offers the settings instead of connection errors.
     property bool configured: true
+    // Today's live-power aggregates (avg/max) from GET /power-stats.
+    property var powerStats: null
     // Percentage coloring of the popup live chart (settings scope).
     property bool popupBarColoring: false
     // True when the backend cache already holds some history (firstMonth set).
@@ -247,6 +249,15 @@ ColumnLayout {
             visible: full.online && full.hasReading
             font.bold: true
             text: Math.round(full.latestPower) + "\u00a0W"
+        }
+
+        QQC2.Label {
+            visible: full.online && full.powerStats && full.powerStats.samples > 0
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            opacity: 0.75
+            text: "(" + History.tr(full.language, "avg %1 W · max %2 W",
+                                   Math.round(full.powerStats ? full.powerStats.avg_w : 0),
+                                   Math.round(full.powerStats ? full.powerStats.max_w : 0)) + ")"
         }
 
         QQC2.ToolButton {

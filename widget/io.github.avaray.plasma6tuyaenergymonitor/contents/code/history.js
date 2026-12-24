@@ -51,6 +51,8 @@ var STRINGS_PL = {
     "Avg/hour": "Śr./godzinę",
     "Avg/month": "Śr./miesiąc",
     "Max: %1 (%2)": "Maks.: %1 (%2)",
+    "(avg %1 W · max %2 W)": "(śr. %1 W · maks. %2 W)",
+    "Today avg power: %1 W · max: %2 W (%3)": "Śr. moc dziś: %1 W · maks.: %2 W (%3)",
     "Backend address:": "Adres backendu:",
     "Backend does not respond": "Backend nie odpowiada",
     "Backend error (HTTP %1)": "Błąd backendu (HTTP %1)",
@@ -275,6 +277,15 @@ function formatNumber(value, decimals, lang) {
 
 function isNumber(value) {
     return typeof value === "number" && isFinite(value);
+}
+
+// Epoch seconds -> local "HH:MM" (used for the time of today's max power).
+function formatHhMm(epochSeconds) {
+    if (!isNumber(epochSeconds)) {
+        return "--:--";
+    }
+    var date = new Date(epochSeconds * 1000);
+    return pad2(date.getHours()) + ":" + pad2(date.getMinutes());
 }
 
 function formatKwh(kwh, lang) {

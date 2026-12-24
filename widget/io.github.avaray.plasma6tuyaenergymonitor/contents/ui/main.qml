@@ -57,6 +57,8 @@ PlasmoidItem {
 
     // Today's usage (kWh or null) for the tray tooltip.
     property var todayKwh: null
+    // Today's live-power aggregates from GET /power-stats (or null).
+    property var powerStats: null
 
     readonly property bool hasReading: powerValues.length > 0
     readonly property real latestPower: hasReading ? powerValues[powerValues.length - 1] : 0
@@ -91,15 +93,22 @@ PlasmoidItem {
         if (health && health.device_online === false) {
             line1 += " " + History.tr(root.language, "(socket offline)")
         }
+        var result = line1
         if (History.isNumber(todayKwh)) {
             const kwhText = History.formatKwh(todayKwh, root.language)
             const cost = History.dayCost(todayKwh, Plasmoid.configuration.pricePerKwh)
             const costText = cost !== null
                 ? " (" + History.formatMoney(cost, Plasmoid.configuration.currencySymbol, root.language) + ")"
                 : ""
-            return line1 + "\n" + History.tr(root.language, "Today: %1%2", kwhText, costText)
+            result += "\n" + History.tr(root.language, "Today: %1%2", kwhText, costText)
         }
-        return line1
+        if (root.powerStats && root.powerStats.samples > 0 && History.isNumber(root.powerStats.avg_w)) {
+            result += "\n" + History.tr(root.language, "Today avg power: %1 W · max: %2 W (%3)",
+                                         Math.round(root.powerStats.avg_w),
+                                         Math.round(root.powerStats.max_w),
+                                         History.formatHhMm(root.powerStats.max_at))
+        }
+        return result
     }
 
     switchWidth: Kirigami.Units.gridUnit * 10
@@ -146,6 +155,7 @@ PlasmoidItem {
         dayError: root.dayError
 
         configured: root.configured
+        powerStats: root.powerStats
         popupBarColoring: Plasmoid.configuration.barColoring === "both" || Plasmoid.configuration.barColoring === "popup"
         hasHistory: root.firstMonth !== null
         historyMode: root.historyMode
@@ -244,6 +254,7 @@ PlasmoidItem {
     }
 
     function refreshLive() {
+        refreshPowerStats()
         // One shared sample array feeds both the tray icon and the popup
         // live chart, so fetch enough for the wider of the two windows.
         const n = Math.max(Plasmoid.configuration.barCount,
@@ -259,6 +270,15 @@ PlasmoidItem {
             function (message) {
                 root.backendOnline = false
                 root.backendError = message
+            })
+    }
+
+    function refreshPowerStats() {
+        request("/power-stats", function (data) {
+                root.powerStats = data
+            }, function () {
+                // Older backend without the endpoint: header/tooltip simply skip it.
+                root.powerStats = null
             })
     }
 
