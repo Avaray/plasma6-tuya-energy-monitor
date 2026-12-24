@@ -250,14 +250,14 @@ Package `io.github.avaray.plasma6tuyaenergymonitor` (Plasma 6, `metadata.json`):
 
 Behaviour notes:
 
-- Live bars show the last `barCount` samples; the scale is the window maximum or a fixed `maxPowerW` if set. Zero/missing samples render as empty space.
+- Live bars show the last samples of the window: the tray icon uses `barCount`, the popup live chart uses `liveBarCount` (settings only: 4, 8, 12, 24, 48, 64 or 128; the backend buffer holds ~15 minutes of samples, so even 128 are real readings). The widget fetches enough samples for the wider of the two. The scale is the window maximum or a fixed `maxPowerW` if set. Zero/missing samples render as empty space.
 - Costs are `kWh × pricePerKwh` computed in `history.js`; a month total is the rounded kWh sum × price (not a sum of rounded daily costs). Changing the price in settings re-prices everything instantly, with no API calls.
 - Small values (< 0.1 kWh) are additionally shown in Wh, because the cloud reports energy in 10 Wh steps.
 - Late responses are ignored when the user has already switched month/year/day; the “today” tooltip summary refreshes every 5 minutes.
 - Clicking a day with data in the month view opens the day view (24 hourly bars reusing `BarChart.qml`, plus the per-hour list); the chevron buttons step day by day within `[firstMonth, today]`, and clicking the date title goes back to the month view. Hours are fetched lazily from `GET /history/day` and cached by the backend like everything else, so revisiting a day costs no cloud query.
 - Settings fields deliberately avoid fixed minimum widths: content wider than the dialog makes the KCM container scroll horizontally to the focused field, which looks like the whole window sliding in from the right.
 
-Settings (`cfg_*` keys): `language` (`en` default or `pl`; the widget ships its own EN/PL string table in `history.js`, applied immediately), `backendUrl` (default `http://127.0.0.1:8787`), `deviceIp`, `cloudUsername` (mirrors of backend values, prefilled from `GET /config`), `cloudPassword` + `savePasswordInWidget` (see Security), `pricePerKwh` (default 1.30), `currencySymbol` (dropdown of common symbols from `history.js` `CURRENCIES`, editable for custom values; default `zł`), `refreshSeconds` (1–60), `barCount` (4–48), `maxPowerW` (0 = auto). The popup
+Settings (`cfg_*` keys): `language` (`en` default or `pl`; the widget ships its own EN/PL string table in `history.js`, applied immediately), `backendUrl` (default `http://127.0.0.1:8787`), `deviceIp`, `cloudUsername` (mirrors of backend values, prefilled from `GET /config`), `cloudPassword` + `savePasswordInWidget` (see Security), `pricePerKwh` (default 1.30), `currencySymbol` (dropdown of common symbols from `history.js` `CURRENCIES`, editable for custom values; default `zł`), `refreshSeconds` (1–60), `barCount` (default 4, 4–48, tray icon), `liveBarCount` (popup live chart; 4/8/12/24/48/64/128), `barColoring` (`off` default, `both`/`tray`/`popup`; colors live bars yellow at ≥75% and red at ≥90% of the fixed `maxPowerW` scale, only when that scale is set), `maxPowerW` (0 = auto). The popup
 size is not configurable: resize the popup manually and Plasma remembers it.
 
 ## Installation
@@ -398,7 +398,7 @@ Risks accepted knowingly: the unofficial Tuya mobile API can change at any time 
   (MIT; see the module's `LICENSE` and `README.md` for local adaptations).
 - Widget icon bolt graphic: Material Symbols `bolt-boost` by **Google**
   (Apache License 2.0), via Iconify.
-- Settings-page discovery spinner (`contents/icons/pulse-rings-multiple.gif`):
-  the `pulse-rings-multiple` icon from SVG Spinners by **Utkarsh Verma**
-  (MIT), rendered from its SMIL-animated SVG to a GIF (Qt cannot animate
-  SMIL in an `Image`).
+- Settings-page discovery spinner (`contents/icons/loader-bounce-96.gif`):
+  a bouncing-loader GIF (pure white on transparency), recolored to the theme
+  text color with `MultiEffect` colorization so it works on light and
+  dark schemes.
