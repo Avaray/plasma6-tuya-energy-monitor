@@ -151,8 +151,8 @@ PY
     prompt_read CFG_LOCAL_KEY "  Socket local_key: " "" 1
   fi
   prompt_read CFG_USERNAME "  LEDVANCE/Tuya account e-mail: "
-  prompt_read CFG_COUNTRY "  Account country code [48]: " "48"
   prompt_read CFG_PASSWORD "  LEDVANCE/Tuya account password: " "" 1
+  prompt_read CFG_COUNTRY "  Account country code [48]: " "48"
   if [[ "$CFG_COUNTRY" =~ ^[0-9]+$ ]]; then
     CFG_COUNTRY_OK="$CFG_COUNTRY"
   else
