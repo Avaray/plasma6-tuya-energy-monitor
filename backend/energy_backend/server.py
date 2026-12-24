@@ -114,6 +114,7 @@ class Api:
         password_set: Callable[[str | None, str], None] | None = None,
         restart: Callable[[], None] | None = None,
         discover: Callable[[float], list[Mapping[str, Any]]] | None = None,
+        power_stats: Callable[[date], dict[str, Any] | None] | None = None,
     ):
         self.buffer = buffer
         self.interval_seconds = interval_seconds
@@ -124,6 +125,7 @@ class Api:
         self.password_set = password_set
         self.restart = restart
         self.discover = discover
+        self.power_stats = power_stats
 
     def handle(self, path: str, query: Query, *, method: str = "GET", body: Any = None) -> dict[str, Any]:
         if method == "POST":
@@ -135,6 +137,13 @@ class Api:
             return {"ip": info.get("ip"), "username": info.get("username"), "dev_id": info.get("dev_id")}
         if path == "/health":
             return self.health()
+        if path == "/power-stats":
+            values = query.get("date")
+            day = date_param(query, "date") if values else date.today()
+            stats = self.power_stats(day) if self.power_stats is not None else None
+            if stats is None:
+                return {"date": day.isoformat(), "samples": 0, "avg_w": None, "max_w": None, "max_at": None}
+            return stats
         if path == "/live":
             n = int_param(query, "n", default=24, lo=1, hi=100000)
             return {

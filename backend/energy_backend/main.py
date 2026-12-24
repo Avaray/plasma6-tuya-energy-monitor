@@ -165,6 +165,16 @@ def build_app(
             known = None
         return discover_plugs(timeout, known=known)
 
+    power_store = getattr(history, "store", None)
+
+    def _record_sample(sample) -> None:
+        if power_store is not None:
+            from datetime import datetime as _dt
+
+            power_store.record_power_sample(_dt.fromtimestamp(sample.time).date(), sample.power_w, sample.time)
+
+    poller.on_sample = _record_sample
+
     api = Api(
         buffer,
         config.live.poll_interval_seconds,
@@ -181,6 +191,7 @@ def build_app(
         password_set=set_password,
         restart=restart_hook or _default_restart_hook,
         discover=discover_with_known_plug,
+        power_stats=power_store.power_stats if power_store is not None else None,
     )
     server = make_server(
         api.handle,

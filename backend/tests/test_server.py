@@ -441,7 +441,9 @@ def test_http_post_roundtrip_and_foreign_host_rejected():
 def test_post_config_accepts_dev_id_and_local_key_without_echoing_key():
     api, stub = make_api_with_settings()
     payload = api.handle(
-        "/config", {}, method="POST",
+        "/config",
+        {},
+        method="POST",
         body={"dev_id": "abc123def", "local_key": "0123456789abcdef"},
     )
     assert payload["status"] == "ok" and payload["restart_required"] is True
@@ -467,3 +469,15 @@ def test_post_config_rejects_invalid_device_tokens(body):
         api.handle("/config", {}, method="POST", body=body)
     assert exc.value.status == 400
     assert stub.config_updates == []
+
+
+def test_power_stats_endpoint():
+    stats = {"date": "2026-12-24", "samples": 3, "avg_w": 200.0, "max_w": 300.0, "max_at": 123.0}
+    api = Api(LiveBuffer(5), 5.0, StubHistory(), health, power_stats=lambda day: stats)
+    payload = call(api, "/power-stats", date="2026-12-24")
+    assert payload == stats
+
+
+def test_power_stats_defaults_to_zeroes_without_provider():
+    payload = call(make_api(), "/power-stats")
+    assert payload["samples"] == 0 and payload["avg_w"] is None and payload["max_w"] is None

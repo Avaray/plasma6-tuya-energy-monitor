@@ -130,6 +130,7 @@ class LocalPoller:
         max_backoff: float = 60.0,
         scales: Scales = Scales(),
         clock: Callable[[], float] = time.time,
+        on_sample: Callable[[Sample], None] | None = None,
     ):
         if interval <= 0 or max_backoff < interval:
             raise ValueError("interval must be > 0 and max_backoff >= interval")
@@ -144,6 +145,7 @@ class LocalPoller:
         self._last_live_at: float | None = None
         self._last_error: str | None = None
         self._last_dps: dict[str, Any] = {}
+        self.on_sample = on_sample
         self._stop: threading.Event | None = None
         self._thread: threading.Thread | None = None
 
@@ -159,6 +161,11 @@ class LocalPoller:
         sample = parse_dps(merged, timestamp=self.clock(), scales=self.scales)
         self._last_dps = merged
         self.buffer.append(sample)
+        if self.on_sample is not None:
+            try:
+                self.on_sample(sample)
+            except Exception:
+                log.warning("on_sample callback failed", exc_info=True)
         return sample
 
     def status(self) -> dict[str, Any]:

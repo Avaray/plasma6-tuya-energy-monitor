@@ -146,6 +146,21 @@ class MockState:
             "samples": [s.to_dict() for s in self.buffer.last(n)],
         }
 
+    def power_stats(self, query: dict[str, list[str]]) -> dict[str, Any]:
+        values = query.get("date")
+        day = date.fromisoformat(values[0]) if values else self._today()
+        same_day = [s for s in self.buffer.last() if datetime.fromtimestamp(s.time).date() == day]
+        if not same_day:
+            return {"date": day.isoformat(), "samples": 0, "avg_w": None, "max_w": None, "max_at": None}
+        peak = max(same_day, key=lambda s: s.power_w)
+        return {
+            "date": day.isoformat(),
+            "samples": len(same_day),
+            "avg_w": sum(s.power_w for s in same_day) / len(same_day),
+            "max_w": peak.power_w,
+            "max_at": peak.time,
+        }
+
     def history_month(self, query: dict[str, list[str]]) -> dict[str, Any]:
         year = int_param(query, "year", lo=2000, hi=2100)
         month = int_param(query, "month", lo=1, hi=12)
@@ -237,6 +252,7 @@ class MockState:
         routes = {
             "/health": lambda: self.health(),
             "/live": lambda: self.live(query),
+            "/power-stats": lambda: self.power_stats(query),
             "/history/month": lambda: self.history_month(query),
             "/history/day": lambda: self.history_day(query),
             "/history/year": lambda: self.history_year(query),

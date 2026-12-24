@@ -135,7 +135,7 @@ The poller connects to the plug over LAN (TinyTuya, protocol from config, defaul
 | 19  | power   | 0.1 W, divide by 10 → W                  |
 | 20  | voltage | 0.1 V, divide by 10 → V                  |
 
-The plug sometimes sends partial answers containing only changed DPs (e.g. 18+19 without 20); the poller merges them into the last known raw values. On any error the connection is closed and rebuilt with growing backoff (10 s, 20 s, 40 s … capped at 60 s), and `/health` reports the device offline with the last error message. Live samples are **not persisted** — only the in-memory buffer (default 15 minutes) exists, so `/live` after a backend restart starts empty and fills up.
+The plug sometimes sends partial answers containing only changed DPs (e.g. 18+19 without 20); the poller merges them into the last known raw values. On any error the connection is closed and rebuilt with growing backoff (10 s, 20 s, 40 s … capped at 60 s), and `/health` reports the device offline with the last error message. Individual live samples are **not persisted** — only the in-memory buffer (default 15 minutes) exists, so `/live` after a backend restart starts empty and fills up. Daily aggregates are the exception: every reading also updates the `power_stats` table (sample count, sum and maximum per local day), which backs `GET /power-stats` (today's average/maximum power) and survives restarts.
 
 ### Cloud history
 
@@ -157,6 +157,7 @@ Base URL: `http://127.0.0.1:8787` (configurable host/port, loopback only). Times
 | Endpoint                          | Returns                                                                                                | Notes                                                                           |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | `GET /health`                     | plug online/offline, `configured` (setup complete?), last live-read time, last cloud sync, last error   | Status indicator and first-run state in the widget                              |
+| `GET /power-stats?date=`          | Local day's live-power aggregates: `samples`, `avg_w`, `max_w`, `max_at` (all null/0 when nothing recorded) | Defaults to today; header + tooltip in the widget |
 | `GET /live?n=24`                  | Last `n` samples (oldest → newest): time, `power_w`, `voltage_v`, `current_a`, plus `interval_seconds` | In-memory buffer                                                                |
 | `GET /history/month?year=&month=` | Days with data, `total_kwh` (sum of days, or `null`)                                                   | Days without data are omitted, not zeroed                                       |
 | `GET /history/day?date=`          | Always 24 hours (`null` = no data), `total_kwh` (sum of the hours, or `null`)                         | Day view in the widget; hours may not add up exactly to the month's daily total (cloud rounding) |

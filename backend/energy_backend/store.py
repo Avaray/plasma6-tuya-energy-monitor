@@ -70,6 +70,13 @@ CREATE TABLE IF NOT EXISTS day_sync (
     date TEXT PRIMARY KEY,                  -- YYYY-MM-DD
     fetched_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS power_stats (    -- live-reading aggregates per day (not cloud data)
+    date TEXT PRIMARY KEY,                  -- YYYY-MM-DD (local day of the reading)
+    samples INTEGER NOT NULL,
+    sum_w REAL NOT NULL,
+    max_w REAL NOT NULL,
+    max_at REAL NOT NULL
+);
 """
 
 
@@ -381,6 +388,47 @@ class Store:
         with self._lock:
             row = self._db.execute("SELECT fetched_at FROM day_sync WHERE date = ?", (day.isoformat(),)).fetchone()
         return row[0] if row else None
+
+    # ---- live power statistics (today's average/maximum) ------------------
+
+    def record_power_sample(self, day: date, power_w: float, ts: float) -> None:
+        """Fold one live reading into the day's aggregate (count/sum/max)."""
+        _check_day(day)
+        if isinstance(power_w, bool) or not isinstance(power_w, (int, float)) or not math.isfinite(power_w) or power_w < 0:
+            raise StoreError(f"Invalid power reading: {power_w!r}")
+        stamp = self._stamp(ts)
+        with self._lock, self._db:
+            self._db.execute(
+                """
+                INSERT INTO power_stats (date, samples, sum_w, max_w, max_at)
+                VALUES (?, 1, ?, ?, ?)
+                ON CONFLICT(date) DO UPDATE SET
+                    samples = samples + 1,
+                    sum_w = sum_w + excluded.sum_w,
+                    max_w = CASE WHEN excluded.max_w > max_w THEN excluded.max_w ELSE max_w END,
+                    max_at = CASE WHEN excluded.max_w > max_w THEN excluded.max_at ELSE max_at END
+                """,
+                (day.isoformat(), float(power_w), float(power_w), stamp),
+            )
+
+    def power_stats(self, day: date) -> dict | None:
+        """Aggregate live-power stats for `day`, or None when nothing was recorded."""
+        _check_day(day)
+        with self._lock:
+            row = self._db.execute(
+                "SELECT samples, sum_w, max_w, max_at FROM power_stats WHERE date = ?",
+                (day.isoformat(),),
+            ).fetchone()
+        if row is None:
+            return None
+        samples, sum_w, max_w, max_at = row
+        return {
+            "date": day.isoformat(),
+            "samples": samples,
+            "avg_w": sum_w / samples if samples else None,
+            "max_w": max_w,
+            "max_at": max_at,
+        }
 
     def day_state(self, day: date) -> Freshness:
         _check_day(day)

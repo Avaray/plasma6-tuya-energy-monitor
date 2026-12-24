@@ -327,3 +327,22 @@ def test_concurrent_writers(clock):
         assert len(s.month_days(2026, month)) == 1
         assert s.month_fetched_at(2026, month) is not None
     s.close()
+
+
+def test_power_stats_daily_aggregation(store):
+    day = date(2026, 12, 20)
+    assert store.power_stats(day) is None
+    store.record_power_sample(day, 100.0, ts(2026, 12, 20, 10, 0))
+    store.record_power_sample(day, 300.0, ts(2026, 12, 20, 10, 5))
+    store.record_power_sample(day, 200.0, ts(2026, 12, 20, 10, 10))
+    stats = store.power_stats(day)
+    assert stats["samples"] == 3
+    assert stats["avg_w"] == 200.0
+    assert stats["max_w"] == 300.0
+    assert stats["max_at"] == ts(2026, 12, 20, 10, 5)
+    # A new day starts from zero.
+    assert store.power_stats(date(2026, 12, 21)) is None
+    store.record_power_sample(date(2026, 12, 21), 50.0, ts(2026, 12, 21, 1, 0))
+    assert store.power_stats(date(2026, 12, 21))["avg_w"] == 50.0
+    with pytest.raises(StoreError):
+        store.record_power_sample(day, -1.0, ts(2026, 12, 20, 11, 0))

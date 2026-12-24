@@ -184,9 +184,27 @@ def check_discover(payload: Any) -> None:
         assert isinstance(item["name"], str)
 
 
+def check_power_stats(payload: Any) -> None:
+    _keys(payload, {"date", "samples", "avg_w", "max_w", "max_at"}, "/power-stats")
+    assert isinstance(payload["date"], str)
+    day = date.fromisoformat(payload["date"])
+    assert payload["date"] == day.isoformat(), f"bad date format: {payload['date']!r}"
+    samples = payload["samples"]
+    assert isinstance(samples, int) and not isinstance(samples, bool) and samples >= 0
+    if samples == 0:
+        assert payload["avg_w"] is None and payload["max_w"] is None and payload["max_at"] is None, "/power-stats: no samples requires null avg/max"
+        return
+    _number_or_none(payload["avg_w"], "/power-stats avg_w")
+    _number_or_none(payload["max_w"], "/power-stats max_w")
+    _number_or_none(payload["max_at"], "/power-stats max_at")
+    assert payload["avg_w"] is not None and payload["max_w"] is not None and payload["max_at"] is not None
+    assert 0 <= payload["avg_w"] <= payload["max_w"], "/power-stats: avg must be between 0 and max"
+
+
 VALIDATORS = {
     "/health": check_health,
     "/live": check_live,
+    "/power-stats": check_power_stats,
     "/history/month": check_month,
     "/history/day": check_day,
     "/history/year": check_year,
