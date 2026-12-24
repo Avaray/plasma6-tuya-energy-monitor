@@ -119,14 +119,37 @@ val("local_key", "CFG_KEY_DISC")
 val("version", "CFG_VER_DISC")
 PY
 )"
-      echo "  Found: $CFG_IP_DISC (dev_id $CFG_DEV_DISC${CFG_VER_DISC:+, protocol $CFG_VER_DISC})"
+      FOUND_DESC="$CFG_IP_DISC"
+      if [[ -n "$CFG_DEV_DISC" ]]; then
+        FOUND_DESC+=" (dev_id $CFG_DEV_DISC${CFG_VER_DISC:+, protocol $CFG_VER_DISC})"
+      elif [[ -n "$CFG_VER_DISC" ]]; then
+        FOUND_DESC+=" (protocol $CFG_VER_DISC)"
+      fi
+      echo "  Found: $FOUND_DESC"
     else
       echo "  No plug picked — please enter the data manually below."
     fi
   fi
-  prompt_read CFG_IP "  Socket IP address [${CFG_IP_DISC:-192.168.0.50}]: " "${CFG_IP_DISC:-192.168.0.50}"
-  prompt_read CFG_DEV_ID "  Socket dev_id: " "$CFG_DEV_DISC"
-  prompt_read CFG_LOCAL_KEY "  Socket local_key: " "$CFG_KEY_DISC" 1
+  # Values already obtained from the scan are taken over without asking
+  # again; only the missing ones are prompted for.
+  if [[ -n "$CFG_IP_DISC" ]]; then
+    CFG_IP="$CFG_IP_DISC"
+    echo "  Socket IP address: $CFG_IP (from scan)"
+  else
+    prompt_read CFG_IP "  Socket IP address [192.168.0.50]: " "192.168.0.50"
+  fi
+  if [[ -n "$CFG_DEV_DISC" ]]; then
+    CFG_DEV_ID="$CFG_DEV_DISC"
+    echo "  Socket dev_id: $CFG_DEV_ID (from scan)"
+  else
+    prompt_read CFG_DEV_ID "  Socket dev_id: "
+  fi
+  if [[ -n "$CFG_KEY_DISC" ]]; then
+    CFG_LOCAL_KEY="$CFG_KEY_DISC"
+    echo "  Socket local_key: taken from the scan (hidden)"
+  else
+    prompt_read CFG_LOCAL_KEY "  Socket local_key: " "" 1
+  fi
   prompt_read CFG_USERNAME "  LEDVANCE/Tuya account e-mail: "
   prompt_read CFG_COUNTRY "  Account country code [48]: " "48"
   prompt_read CFG_PASSWORD "  LEDVANCE/Tuya account password: " "" 1
