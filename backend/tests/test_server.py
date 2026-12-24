@@ -72,7 +72,7 @@ class StubHistory:
 
 
 def health():
-    return {"status": "ok", "device_online": True, "last_live_at": 1.0, "last_cloud_sync_at": None, "last_error": None}
+    return {"status": "ok", "device_online": True, "configured": True, "last_live_at": 1.0, "last_cloud_sync_at": None, "last_error": None}
 
 
 def make_api(history=None, samples=30):
@@ -312,7 +312,7 @@ def test_post_config_rejects_invalid_bodies(body):
 def test_get_config_returns_public_info_without_secrets():
     api, _stub = make_api_with_settings()
     payload = api.handle("/config", {})
-    assert payload == {"ip": "192.168.0.50", "username": "me@example.com"}
+    assert payload == {"ip": "192.168.0.50", "username": "me@example.com", "dev_id": None}
     assert "local_key" not in payload
 
 
@@ -436,3 +436,34 @@ def test_http_post_roundtrip_and_foreign_host_rejected():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_post_config_accepts_dev_id_and_local_key_without_echoing_key():
+    api, stub = make_api_with_settings()
+    payload = api.handle(
+        "/config", {}, method="POST",
+        body={"dev_id": "abc123def", "local_key": "0123456789abcdef"},
+    )
+    assert payload["status"] == "ok" and payload["restart_required"] is True
+    assert payload["dev_id"] == "abc123def"
+    assert "local_key" not in payload and "0123456789abcdef" not in json.dumps(payload)
+    assert stub.config_updates == [{"dev_id": "abc123def", "local_key": "0123456789abcdef"}]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"dev_id": ""},
+        {"dev_id": "has space"},
+        {"dev_id": 123},
+        {"local_key": ""},
+        {"local_key": "a b"},
+        {"local_key": None},
+    ],
+)
+def test_post_config_rejects_invalid_device_tokens(body):
+    api, stub = make_api_with_settings()
+    with pytest.raises(ApiError) as exc:
+        api.handle("/config", {}, method="POST", body=body)
+    assert exc.value.status == 400
+    assert stub.config_updates == []

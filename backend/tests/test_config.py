@@ -257,5 +257,32 @@ def test_read_public_config_has_no_secrets(tmp_path):
         tmp_path,
         '[device]\nip = "192.168.0.9"\nlocal_key = "SECRET"\n[cloud]\nusername = "me@example.com"\n',
     )
-    assert cfg.read_public_config(path) == {"ip": "192.168.0.9", "username": "me@example.com"}
-    assert cfg.read_public_config(tmp_path / "missing.toml") == {"ip": None, "username": None}
+    assert cfg.read_public_config(path) == {"ip": "192.168.0.9", "username": "me@example.com", "dev_id": None}
+    assert cfg.read_public_config(tmp_path / "missing.toml") == {"ip": None, "username": None, "dev_id": None}
+
+
+# ---- is_configured: template placeholders / missing key mean "not yet" ----
+
+
+def _direct_cfg(dev_id="abc123", local_key="0123456789abcdef", username="me@example.com"):
+    return cfg.Config(
+        device=cfg.DeviceConfig(dev_id=dev_id, ip="192.168.0.30", local_key=local_key),
+        cloud=cfg.CloudConfig(username=username),
+    )
+
+
+def test_is_configured_template_is_not_configured():
+    template = _direct_cfg(dev_id="ENTER_YOUR_DEV_ID", local_key="ENTER_YOUR_LOCAL_KEY", username="your@email")
+    assert cfg.is_configured(template) is False
+
+
+def test_is_configured_complete_config():
+    assert cfg.is_configured(_direct_cfg()) is True
+
+
+def test_is_configured_missing_local_key():
+    assert cfg.is_configured(_direct_cfg(local_key=None)) is False
+
+
+def test_is_configured_placeholder_username_only():
+    assert cfg.is_configured(_direct_cfg(username="your@email")) is False

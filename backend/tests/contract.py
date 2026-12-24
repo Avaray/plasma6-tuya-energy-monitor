@@ -51,10 +51,11 @@ def _total_matches(values: list[float], total: Any, what: str) -> None:
 
 
 def check_health(payload: Any) -> None:
-    keys = {"status", "device_online", "last_live_at", "last_cloud_sync_at", "last_error"}
+    keys = {"status", "device_online", "configured", "last_live_at", "last_cloud_sync_at", "last_error"}
     _keys(payload, keys, "/health")
     assert payload["status"] in {"ok", "error"}, f"/health: status {payload['status']!r}"
     assert isinstance(payload["device_online"], bool), "/health: device_online must be a bool"
+    assert isinstance(payload["configured"], bool), "/health: configured must be a bool"
     _number_or_none(payload["last_live_at"], "/health last_live_at")
     _number_or_none(payload["last_cloud_sync_at"], "/health last_cloud_sync_at")
     assert payload["last_error"] is None or isinstance(payload["last_error"], str)

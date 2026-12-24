@@ -133,6 +133,7 @@ class MockState:
         return {
             "status": "ok",
             "device_online": not self.offline,
+            "configured": True,
             "last_live_at": latest.time if latest else None,
             "last_cloud_sync_at": round(self.started_at, 3),
             "last_error": "No connection to the socket (simulated)" if self.offline else None,

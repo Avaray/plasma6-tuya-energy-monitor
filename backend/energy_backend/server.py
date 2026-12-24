@@ -132,7 +132,7 @@ class Api:
             if self.config_info is None:
                 raise ApiError(503, "Endpoint /config is not available in this backend")
             info = self.config_info()
-            return {"ip": info.get("ip"), "username": info.get("username")}
+            return {"ip": info.get("ip"), "username": info.get("username"), "dev_id": info.get("dev_id")}
         if path == "/health":
             return self.health()
         if path == "/live":
@@ -199,23 +199,37 @@ class Api:
             raise ApiError(400, "Parameter username must be a valid e-mail address")
         return text
 
+    @staticmethod
+    def _clean_token(name: str, value: Any) -> str:
+        if not isinstance(value, str):
+            raise ApiError(400, f"Parameter {name} must be text")
+        text = value.strip()
+        if not text or len(text) > 200 or any(ch.isspace() or ord(ch) < 32 for ch in text):
+            raise ApiError(400, f"Parameter {name} must be a non-empty token without spaces")
+        return text
+
     def _post_config(self, body: Any) -> dict[str, Any]:
         if self.config_update is None:
             raise ApiError(503, "Endpoint /config is not available in this backend")
-        data = self._body_object(body, {"ip", "username"})
+        data = self._body_object(body, {"ip", "username", "dev_id", "local_key"})
         if not data:
-            raise ApiError(400, "No fields to save (expected ip and/or username)")
+            raise ApiError(400, "No fields to save (expected at least one of: ip, username, dev_id, local_key)")
         values: dict[str, str] = {}
         if "ip" in data:
             values["ip"] = self._clean_ip(data["ip"])
         if "username" in data:
             values["username"] = self._clean_username(data["username"])
+        if "dev_id" in data:
+            values["dev_id"] = self._clean_token("dev_id", data["dev_id"])
+        if "local_key" in data:
+            values["local_key"] = self._clean_token("local_key", data["local_key"])
         try:
             applied = self.config_update(values)
         except ConfigError as exc:
             raise ApiError(400, str(exc)) from exc
         result: dict[str, Any] = {"status": "ok", "restart_required": True}
-        for key in ("ip", "username"):
+        # local_key is a secret: it is saved but never echoed back.
+        for key in ("ip", "username", "dev_id"):
             if key in applied:
                 result[key] = applied[key]
         return result

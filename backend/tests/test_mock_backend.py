@@ -33,7 +33,8 @@ def handle(state, path, **query):
 
 def test_health_online():
     h = handle(make_state(), "/health")
-    assert set(h) == {"status", "device_online", "last_live_at", "last_cloud_sync_at", "last_error"}
+    assert set(h) == {"status", "device_online", "configured", "last_live_at", "last_cloud_sync_at", "last_error"}
+    assert h["configured"] is True
     assert h["device_online"] is True and h["last_error"] is None
     assert h["last_live_at"] == pytest.approx(NOW, abs=1)
 

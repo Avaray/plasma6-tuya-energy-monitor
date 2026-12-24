@@ -192,7 +192,7 @@ def test_settings_endpoints_are_wired_to_config_file(tmp_path):
     try:
         post = lambda p, b=None: app.server.handle(p, {}, method="POST", body=b)  # noqa: E731
         info = app.server.handle("/config", {})
-        assert info == {"ip": "192.0.2.1", "username": "old@example.com"}
+        assert info == {"ip": "192.0.2.1", "username": "old@example.com", "dev_id": "x"}
         out = post("/config", {"ip": "192.0.2.9", "username": "new@example.com"})
         assert out["restart_required"] is True
         post("/password", {"username": "new@example.com", "password": "secret"})
@@ -218,9 +218,86 @@ class _StubHistory:
         return {"status": "ok", "fetched_at": None, "first_month": None}
 
 
-def test_main_reports_missing_local_keys(tmp_path, capsys):
+def test_missing_local_keys_start_unconfigured_mode(tmp_path):
+    # An existing but incomplete config used to exit with an error; now the
+    # backend serves its degraded mode (configured=false, settings writable)
+    # so the widget can show first-run guidance instead of a dead connection.
+    from energy_backend.main import build_unconfigured_app
+
     path = tmp_path / "config.toml"
     path.write_text('[device]\ndev_id = "x"\n[cloud]\nusername = "u"\n', encoding="utf-8")
     path.chmod(0o600)
-    assert main(["--config", str(path)]) == 1
-    assert "ip, local_key" in capsys.readouterr().err
+    app = build_unconfigured_app(path, port=0, cache_path=tmp_path / "no-cache.sqlite3", error="Live readings require the keys in [device]: ip, local_key")
+    threading.Thread(target=app.server.serve_forever, daemon=True).start()
+    try:
+        health = get(app.server.server_address[1], "/health")
+        validate("/health", health)
+        assert health["configured"] is False
+    finally:
+        app.server.shutdown()
+        app.server.server_close()
+
+
+def test_health_reports_unconfigured_template(running):
+    app, port = running(tuya_with_days())
+    health = get(port, "/health")
+    validate("/health", health)
+    assert health["configured"] is True  # the `config` fixture is fully filled in
+
+
+
+def test_unconfigured_app_serves_health_and_settings(tmp_path):
+    from energy_backend.main import build_unconfigured_app
+
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        '[device]\ndev_id = "ENTER_YOUR_DEV_ID"\nip = "192.168.0.50"\nlocal_key = "ENTER_YOUR_LOCAL_KEY"\n'
+        '[cloud]\nusername = "your@email"\n',
+        encoding="utf-8",
+    )
+    stored = {}
+    app = build_unconfigured_app(
+        config_path,
+        port=0,
+        cache_path=tmp_path / "no-cache.sqlite3",
+        error="[device] dev_id still has the placeholder value; enter your own",
+        password_store=lambda u, p: stored.update({u: p}),
+        restart_hook=lambda: None,
+    )
+    threading.Thread(target=app.server.serve_forever, daemon=True).start()
+    port = app.server.server_address[1]
+    try:
+        health = get(port, "/health")
+        validate("/health", health)
+        assert health["configured"] is False and health["device_online"] is False
+
+        month = get(port, "/history/month?year=2026&month=12")
+        validate("/history/month", month)
+        assert month["status"] == "error" and "placeholder" in month["error"]
+
+        public = get(port, "/config")
+        assert public["ip"] == "192.168.0.50" and public["dev_id"] == "ENTER_YOUR_DEV_ID"
+        assert "local_key" not in public
+
+        import urllib.request as _urlrequest
+
+        def post(path, payload):
+            req = _urlrequest.Request(
+                f"http://127.0.0.1:{port}{path}",
+                data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with _urlrequest.urlopen(req) as resp:
+                return json.load(resp)
+
+        saved = post("/config", {"ip": "192.168.0.30", "dev_id": "realdev123", "local_key": "realkey456", "username": "me@example.com"})
+        assert saved["status"] == "ok" and saved["dev_id"] == "realdev123"
+        assert "realkey456" not in json.dumps(saved)
+        assert post("/password", {"username": "me@example.com", "password": "secret"}) == {"status": "ok"}
+        assert stored == {"me@example.com": "secret"}
+        text = config_path.read_text(encoding="utf-8")
+        assert 'dev_id = "realdev123"' in text and 'local_key = "realkey456"' in text
+    finally:
+        app.server.shutdown()
+        app.server.server_close()

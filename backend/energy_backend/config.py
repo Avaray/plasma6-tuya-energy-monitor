@@ -140,6 +140,28 @@ def _integer(table: Mapping[str, Any], section: str, key: str, default: int, *, 
     return value
 
 
+# Values shipped in backend/config.example.toml that mean "not filled in yet".
+TEMPLATE_PLACEHOLDERS = frozenset({"ENTER_YOUR_DEV_ID", "ENTER_YOUR_LOCAL_KEY", "your@email"})
+
+
+def is_configured(config: Config) -> bool:
+    """True when the plug and account are actually filled in (not the template).
+
+    The widget uses this (via `/health`) to show a first-run "configure me"
+    state instead of connection errors. The password is deliberately not
+    part of the check — reading the keyring on every health poll would be
+    wasteful and can block on a locked wallet.
+    """
+    return bool(
+        config.device.dev_id.strip()
+        and config.device.dev_id not in TEMPLATE_PLACEHOLDERS
+        and config.device.local_key
+        and config.device.local_key not in TEMPLATE_PLACEHOLDERS
+        and config.cloud.username.strip()
+        and config.cloud.username not in TEMPLATE_PLACEHOLDERS
+    )
+
+
 def parse_config(data: Mapping[str, Any]) -> Config:
     """Validates already-loaded TOML data and returns a Config object."""
     unknown = set(data) - set(_SECTIONS)
@@ -290,10 +312,9 @@ def update_config_file(
     """Updates selected keys in the TOML file, preserving comments and file permissions.
 
     Returns a dict of the values actually written. The cloud password is
-    deliberately absent here: it goes only to the keyring. `local_key` is
-    handled only by the installer when first filling in the configuration —
-    the HTTP server does not expose this key (POST /config accepts only ip
-    and username).
+    deliberately absent here: it goes only to the keyring. `local_key` can be
+    set through POST /config (needed to finish the first-run setup from the
+    widget settings) but is never returned by any endpoint.
     """
     resolved = Path(path).expanduser()
     if not resolved.is_file():
@@ -332,19 +353,23 @@ def read_public_config(path: str | os.PathLike[str]) -> dict[str, str | None]:
     """Socket address and login from the configuration file (no secrets)."""
     resolved = Path(path).expanduser()
     if not resolved.is_file():
-        return {"ip": None, "username": None}
+        return {"ip": None, "username": None, "dev_id": None}
     try:
         with resolved.open("rb") as fh:
             data = tomllib.load(fh)
     except (OSError, tomllib.TOMLDecodeError):
-        return {"ip": None, "username": None}
+        return {"ip": None, "username": None, "dev_id": None}
     device = data.get("device") if isinstance(data.get("device"), dict) else {}
     cloud = data.get("cloud") if isinstance(data.get("cloud"), dict) else {}
     ip = device.get("ip")
     username = cloud.get("username")
+    dev_id = device.get("dev_id")
     return {
         "ip": ip if isinstance(ip, str) else None,
         "username": username if isinstance(username, str) else None,
+        # The device id is not a secret (the local_key next to it is, and is
+        # never returned here).
+        "dev_id": dev_id if isinstance(dev_id, str) else None,
     }
 
 

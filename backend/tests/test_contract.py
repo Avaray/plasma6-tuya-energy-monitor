@@ -6,7 +6,7 @@ import pytest
 from contract import validate
 
 GOOD = {
-    "/health": {"status": "ok", "device_online": True, "last_live_at": 1.0, "last_cloud_sync_at": None, "last_error": None},
+    "/health": {"status": "ok", "device_online": True, "configured": True, "last_live_at": 1.0, "last_cloud_sync_at": None, "last_error": None},
     "/live": {"interval_seconds": 5, "samples": [{"time": 1.0, "power_w": 10.0, "voltage_v": 230.0, "current_a": 0.04}, {"time": 6.0, "power_w": 12.0, "voltage_v": 230.0, "current_a": 0.05}]},
     "/history/month": {"year": 2026, "month": 12, "status": "ok", "fetched_at": 1.0, "days": [{"date": "2026-12-19", "kwh": 3.12}, {"date": "2026-12-20", "kwh": 1.07}], "total_kwh": 4.19},
     "/history/year": {"year": 2026, "status": "ok", "fetched_at": 1.0, "months": [{"month": m, "kwh": None if m < 11 else 2.5} for m in range(1, 13)], "total_kwh": 5.0},
@@ -43,6 +43,8 @@ def test_loading_and_error_variants_pass():
 BAD = [
     broken("/health", lambda p: p.pop("last_error")),
     broken("/health", lambda p: p.update(device_online="yes")),
+    broken("/health", lambda p: p.pop("configured")),
+    broken("/health", lambda p: p.update(configured="no")),
     broken("/live", lambda p: p["samples"].reverse()),
     broken("/live", lambda p: p["samples"][0].update(power_w=-1)),
     broken("/live", lambda p: p["samples"][0].pop("current_a")),
