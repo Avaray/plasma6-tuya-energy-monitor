@@ -1,8 +1,8 @@
 # ⚡ Energy Monitor (KDE Plasma 6)
 
-Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC28208 smart plug (Tuya)**, built as a Plasma 6 widget backed by a small local Python service:
+Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC28208 smart plug (Tuya)**, built as a [Plasma 6](https://kde.org/announcements/megarelease/6/) widget backed by a small local [systemd](https://systemd.io/) user service written in [Python](https://en.wikipedia.org/wiki/Python_(programming_language)):
 
-![](./docs/images/screenshot.png)
+![](./docs/images/screenshot.jpg)
 
 - **Live** (LAN): power, voltage and current every few seconds — a bright-green bar chart in the system tray next to the clock.
 - **History** (Tuya cloud + SQLite cache): browse days and months like a calendar, with kWh totals, averages and costs (`kWh × price`) computed locally. Click a day to see its hourly breakdown.
@@ -47,16 +47,16 @@ Testing it out and want it gone? Remove the widget from your panel, then run
 widget and, if you confirm (or with `--yes`), also deletes the configuration,
 history cache, keyring entry and the clone itself.
 
-## ⚖️ License
-
-MIT — see [LICENSE](LICENSE) (copyright Dawid Wasowski). The vendored module in `backend/energy_backend/tuya/` comes from the `ha-ledvance-tuya-resync-localkey` project and is MIT-licensed (see [backend/energy_backend/tuya/LICENSE](backend/energy_backend/tuya/LICENSE)).
-
 ## 🙏 Credits
 
 - **Vendored Tuya login layer** (`backend/energy_backend/tuya/`): based on the
   `pyscript_modules/tuya/` module from [racinmat/ha-ledvance-tuya-resync-localkey](https://github.com/racinmat/ha-ledvance-tuya-resync-localkey),
-  created by **FlagX** (MIT, see the module's LICENSE). Local adaptations are
+  created by **FlagX**. Local adaptations are
   listed in [backend/energy_backend/tuya/README.md](backend/energy_backend/tuya/README.md).
 - **Widget icon**: the bolt graphic is Material Symbols
   [`bolt-boost`](https://icones.js.org/?s=energy&icon=material-symbols:bolt-boost)
   by **Google** (Apache License 2.0), obtained via Iconify.
+
+## ⚖️ License
+
+This project is licensed under the [MIT](LICENSE) License
