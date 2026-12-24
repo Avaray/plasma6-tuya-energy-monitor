@@ -210,3 +210,58 @@ def test_discover_plugs_without_local_key_skips_active_probing():
     )
     assert out == []
     assert probed == []  # cannot authenticate to the plug without its key: do not even try
+
+
+# ---- port candidates: ARP neighbours with the Tuya local-API port open ----
+
+
+def test_discover_plugs_finds_port_candidates_when_passive_scan_is_empty():
+    from energy_backend.discovery import discover_plugs as dp
+
+    probed = []
+
+    def port_prober(ip, timeout):
+        probed.append(ip)
+        return ip == "192.168.0.30"
+
+    out = dp(
+        5,
+        scanner=lambda **kw: {},  # broadcasts blocked: passive hears nothing
+        neighbors=lambda: [
+            {"ip": "192.168.0.1", "mac": "68:02:b8:97:cb:a5"},
+            {"ip": "192.168.0.30", "mac": "d4:a6:51:c0:40:a0"},
+        ],
+        include_port_candidates=True,
+        port_prober=port_prober,
+    )
+    assert out == [
+        {"ip": "192.168.0.30", "dev_id": "", "version": None, "name": "", "local_key": None}
+    ]
+    assert set(probed) == {"192.168.0.1", "192.168.0.30"}
+
+
+def test_port_candidates_not_probed_when_device_identified():
+    from energy_backend.discovery import discover_plugs as dp
+
+    probed = []
+    out = dp(
+        5,
+        scanner=lambda **kw: {"192.168.0.50": raw_device()},
+        neighbors=lambda: [{"ip": "192.168.0.50", "mac": "aa:bb:cc:dd:ee:ff"}],
+        include_port_candidates=True,
+        port_prober=lambda ip, timeout: probed.append(ip) or True,
+    )
+    assert [d["dev_id"] for d in out] == ["abc123def456abc123de"]
+    assert probed == []
+
+
+def test_port_candidates_off_by_default():
+    from energy_backend.discovery import discover_plugs as dp
+
+    out = dp(
+        5,
+        scanner=lambda **kw: {},
+        neighbors=lambda: [{"ip": "192.168.0.30", "mac": None}],
+        port_prober=lambda ip, timeout: True,
+    )
+    assert out == []

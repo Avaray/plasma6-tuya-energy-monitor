@@ -1,6 +1,6 @@
 """Automatic discovery of Tuya plugs on the LAN (docs/PROJECT.md).
 
-Two mechanisms, merged into one result:
+Three mechanisms, merged into one result:
 
 1. **Passive scan** — listens for the devices' UDP broadcasts (ports
    6666/6667/7000) through TinyTuya's scanner. This finds *unknown* plugs,
@@ -12,6 +12,11 @@ Two mechanisms, merged into one result:
    with a real TinyTuya connection using those credentials. This works over
    plain unicast TCP, so it finds the plug even when broadcasts never
    arrive — the common case for the widget's "Find in network" button.
+3. **Port candidates (CLI/installer fallback)** — when nothing was identified
+   by 1–2, ARP neighbours are probed for an open Tuya local-API TCP port
+   (6667) and offered by IP address only (`dev_id` empty): enough to
+   preselect the address in the installer, whose remaining prompts collect
+   the credentials manually.
 
 The `local_key` is *not* part of a broadcast (a 3.3 broadcast is encrypted) —
 the passive scan returns it only when TinyTuya already knows it from its
@@ -29,6 +34,7 @@ import concurrent.futures
 import contextlib
 import ipaddress
 import json
+import socket
 import subprocess
 import sys
 import time
@@ -38,6 +44,13 @@ from typing import Any
 
 Scanner = Callable[..., Any]
 NeighborsFn = Callable[[], list[dict[str, Any]]]
+PortProber = Callable[[str, float], bool]
+
+# TCP port of the Tuya local API (tinytuya's TCPPORT; 6667 is the encrypted
+# UDP broadcast port); an open port on a LAN neighbour is a strong hint of
+# a Tuya device even when its broadcasts are blocked and its credentials
+# are unknown.
+TUYA_LOCAL_PORT = 6668
 Prober = Callable[[str, float], bool]
 
 MIN_TIMEOUT_SECONDS = 1.0
@@ -237,6 +250,42 @@ def locate_known_plug(
     return None
 
 
+def _default_port_prober(ip: str, timeout: float) -> bool:
+    try:
+        with socket.create_connection((ip, TUYA_LOCAL_PORT), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def find_port_candidates(
+    neighbors: list[dict[str, Any]],
+    port_prober: PortProber,
+    *,
+    per_probe: float = 0.7,
+) -> list[dict[str, Any]]:
+    """ARP neighbours with the Tuya local-API port open, as unidentified
+    candidates (`dev_id` empty — credentials are still needed to use one)."""
+    ips: list[str] = []
+    for neighbor in neighbors:
+        try:
+            ip = str(ipaddress.IPv4Address(str(neighbor.get("ip"))))
+        except ValueError:
+            continue
+        if ip not in ips:
+            ips.append(ip)
+    if not ips:
+        return []
+    answered: set[str] = set()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(16, len(ips))) as pool:
+        futures = {pool.submit(port_prober, ip, per_probe): ip for ip in ips}
+        for future in concurrent.futures.as_completed(futures):
+            with contextlib.suppress(Exception):
+                if future.result():
+                    answered.add(futures[future])
+    return [{"ip": ip, "dev_id": "", "version": None, "name": "", "local_key": None} for ip in sorted(answered)]
+
+
 def discover_plugs(
     timeout: float = 10.0,
     *,
@@ -244,6 +293,8 @@ def discover_plugs(
     known: KnownPlug | None = None,
     neighbors: NeighborsFn | None = None,
     prober: Prober | None = None,
+    include_port_candidates: bool = False,
+    port_prober: PortProber | None = None,
 ) -> list[dict[str, Any]]:
     """Scans the LAN for `timeout` seconds and returns the plugs found.
 
@@ -299,11 +350,23 @@ def discover_plugs(
         if device["dev_id"] not in seen:
             seen.add(device["dev_id"])
             found.append(device)
+    if include_port_candidates and not found:
+        # No broadcast heard and no configured plug located: fall back to
+        # probing ARP neighbours for the Tuya local-API port. The caller
+        # (installer) can preselect such an address; dev_id/local_key still
+        # have to be entered manually for it.
+        try:
+            neighbor_list = (neighbors or system_neighbors)()
+        except Exception:
+            neighbor_list = []
+        found.extend(find_port_candidates(neighbor_list or [], port_prober or _default_port_prober))
     found.sort(key=lambda d: (d["ip"], d["dev_id"]))
     return found
 
 
 def format_device(device: Mapping[str, Any]) -> str:
+    if not device.get("dev_id"):
+        return f"{device['ip']}  (Tuya local API port open; dev_id/local_key unknown — enter manually)"
     version = device.get("version") or "?"
     name = str(device.get("name") or "-")
     key_note = "found" if device.get("local_key") else "missing (enter it manually)"
@@ -342,8 +405,7 @@ def _cli(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=10.0, help="scan window in seconds (default 10)")
     parser.add_argument(
         "--config",
-        help="config.toml whose plug is also located actively (ARP neighbours probed with its dev_id/local_key), "
-        "for networks where UDP broadcasts never arrive",
+        help="config.toml whose plug is also located actively (ARP neighbours probed with its dev_id/local_key), for networks where UDP broadcasts never arrive",
     )
     parser.add_argument("--json", action="store_true", dest="json_output", help="print the found devices as JSON")
     parser.add_argument(
@@ -368,7 +430,11 @@ def _cli(argv: list[str] | None = None) -> int:
             ip=cfg.device.ip,
         )
     try:
-        devices = discover_plugs(args.timeout, known=known)
+        devices = discover_plugs(
+            args.timeout,
+            known=known,
+            include_port_candidates=args.interactive or not args.json_output,
+        )
     except DiscoveryError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
