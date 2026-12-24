@@ -1,10 +1,10 @@
 # ⚡ Energy Monitor (KDE Plasma 6)
 
-Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC28208 smart plug (Tuya)**, built as a [Plasma 6](https://kde.org/announcements/megarelease/6/) widget backed by a small local [systemd](https://systemd.io/) user service written in [Python](https://en.wikipedia.org/wiki/Python_(programming_language)):
+Live power chart and historical energy usage/cost monitor for a **LEDVANCE AC28208 smart plug (Tuya)**, built as a [Plasma 6](https://kde.org/announcements/megarelease/6/) widget backed by a small local [systemd](https://systemd.io/) user service written in [Python](https://en.wikipedia.org/wiki/Python_(programming_language)).
 
 ![](./docs/images/screenshot.jpg)
 
-- **Live** (LAN): power, voltage and current every few seconds — a bright-green bar chart in the system tray next to the clock.
+- **Live** (LAN): power, voltage and current every few seconds — a bright-green bar chart in the system tray next to the clock, with optional yellow/red bars at ≥75% / ≥90% of the fixed watt scale.
 - **History** (Tuya cloud + SQLite cache): browse days and months like a calendar, with kWh totals, averages and costs (`kWh × price`) computed locally. Click a day to see its hourly breakdown.
 - **One login session**: the backend runs as a `systemd --user` service and serves a local HTTP API on `127.0.0.1:8787`; the widget never logs in to Tuya.
 
