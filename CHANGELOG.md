@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The popup live chart now defaults to 64 bars instead of 12
+  (existing saved choices are unchanged).
+
 - New chart-scale option "Use highest recorded power as the 100%
   scale": the backend persistently tracks the highest live power
   reading ever recorded and the tray/popup bars scale against it

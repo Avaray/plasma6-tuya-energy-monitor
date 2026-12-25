@@ -26,7 +26,7 @@ KCMUtils.SimpleKCM {
     property int cfg_refreshSeconds: 5
     property int cfg_barCount: 4
     // Popup live-chart bar count, synced from the combo box.
-    property int cfg_liveBarCount: 12
+    property int cfg_liveBarCount: 64
     // Bar coloring scope ("off"/"both"/"tray"/"popup"), synced from the
     // combo box index like cfg_language.
     property string cfg_barColoring: "off"
@@ -63,7 +63,7 @@ KCMUtils.SimpleKCM {
     property string cfg_currencySymbolDefault: "zł"
     property int cfg_refreshSecondsDefault: 5
     property int cfg_barCountDefault: 4
-    property int cfg_liveBarCountDefault: 12
+    property int cfg_liveBarCountDefault: 64
     property string cfg_barColoringDefault: "off"
     property int cfg_maxPowerWDefault: 0
     property bool cfg_chartScaleUsePeakDefault: false

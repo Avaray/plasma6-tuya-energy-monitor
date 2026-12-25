@@ -38,7 +38,7 @@ var LIVE_BAR_COUNTS = [4, 8, 12, 24, 48, 64, 128];
 
 function normalizeLiveBarCount(count) {
     var n = Number(count);
-    return LIVE_BAR_COUNTS.indexOf(n) >= 0 ? n : 12;
+    return LIVE_BAR_COUNTS.indexOf(n) >= 0 ? n : 64;
 }
 
 function effectiveMaxPower(maxPowerW, usePeak, peakW) {

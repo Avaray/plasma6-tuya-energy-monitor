@@ -327,7 +327,7 @@ def test_normalize_live_bar_count(call):
     for count in (4, 8, 12, 24, 48, 64, 128):
         assert call("normalizeLiveBarCount", count) == count
     for bad in (0, 5, 6, 16, 200, -4, None, "x"):
-        assert call("normalizeLiveBarCount", bad) == 12
+        assert call("normalizeLiveBarCount", bad) == 64
 
 
 def test_summarize_year_ignores_future_months_in_missing_count(call):
