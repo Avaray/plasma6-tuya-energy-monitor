@@ -343,3 +343,13 @@ def test_format_hh_mm(call):
     assert call("formatHhMm", None) == "--:--"
     value = call("formatHhMm", 3661)
     assert ":" in value and len(value) == 5
+
+
+def test_effective_max_power_prefers_historical_peak(call):
+    assert call("effectiveMaxPower", 0, False, 0) == 0
+    assert call("effectiveMaxPower", 500, False, 900) == 500
+    assert call("effectiveMaxPower", 500, True, 900) == 900
+    assert call("effectiveMaxPower", 0, True, 900) == 900
+    # No peak recorded yet: fall back to the fixed scale / automatic.
+    assert call("effectiveMaxPower", 500, True, 0) == 500
+    assert call("effectiveMaxPower", 0, True, None) == 0

@@ -67,5 +67,9 @@
       <min>0</min>
       <max>20000</max>
     </entry>
+    <entry name="chartScaleUsePeak" type="Bool">
+      <label>Use the highest recorded power as the 100% bar scale instead of maxPowerW.</label>
+      <default>false</default>
+    </entry>
   </group>
 </kcfg>

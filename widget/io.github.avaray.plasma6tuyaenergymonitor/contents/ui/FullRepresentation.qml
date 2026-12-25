@@ -24,6 +24,8 @@ ColumnLayout {
     id: full
 
     property var powerValues: []
+    // Effective fixed chart scale (peak or configured; 0 = auto).
+    property real effectiveMaxPower: 0
     property real latestPower: 0
     property bool hasReading: false
     property bool online: false
@@ -334,7 +336,7 @@ ColumnLayout {
         Layout.preferredHeight: Kirigami.Units.gridUnit * 3.5
         values: full.powerValues
         barCount: full.liveBarCount
-        maxPower: Plasmoid.configuration.maxPowerW
+        maxPower: full.effectiveMaxPower
         colorizeByPercent: full.popupBarColoring
         opacity: full.online && full.deviceOnline ? 1.0 : 0.35
     }

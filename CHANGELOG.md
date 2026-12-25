@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New chart-scale option "Use highest recorded power as the 100%
+  scale": the backend persistently tracks the highest live power
+  reading ever recorded and the tray/popup bars scale against it
+  (the fixed watts scale is disabled while it is on). A refresh-icon
+  button in settings resets the recorded peak.
+
 - Day summary in the history view now also shows the maximum hourly
   consumption next to the average (e.g. "Avg/hour: 0.29 kWh · Max: 0.62 kWh (14:00)").
 - For the current day, future hours are not counted as missing and peak

@@ -40,6 +40,14 @@ function normalizeLiveBarCount(count) {
     var n = Number(count);
     return LIVE_BAR_COUNTS.indexOf(n) >= 0 ? n : 12;
 }
+
+function effectiveMaxPower(maxPowerW, usePeak, peakW) {
+    // Historical-peak scale wins over the fixed one; 0 = auto (window max).
+    if (usePeak && peakW > 0) {
+        return peakW;
+    }
+    return maxPowerW > 0 ? maxPowerW : 0;
+}
 var NBSP = "\u00a0";
 
 // Polish translations keyed by the English source string (the same strings
@@ -62,6 +70,9 @@ var STRINGS_PL = {
     "Browse history": "Przeglądaj historię",
     "Changing the address, login or password in the fields above sends nothing — click “Save to backend”.": "Zmiana adresu, loginu lub hasła w polach powyżej nic nie wysyła — kliknij „Zapisz w backendzie”.",
     "Chart 100% scale (watts, 0 = auto):": "Skala 100% wykresu (w watach, 0 = auto):",
+    "Use highest recorded power as the 100% scale:": "Używaj najwyższej odczytanej mocy jako skali 100%:",
+    "Reset highest recorded power": "Resetuj najwyższą odczytaną moc",
+    "Highest recorded power:": "Najwyższa odczytana moc:",
     "Bar coloring:": "Kolorowanie słupków:",
     "Bars:": "Słupki:",
     "Off": "Wyłączone",

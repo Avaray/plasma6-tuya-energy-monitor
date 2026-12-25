@@ -31,6 +31,7 @@ KCMUtils.SimpleKCM {
     // combo box index like cfg_language.
     property string cfg_barColoring: "off"
     property int cfg_maxPowerW: 0
+    property bool cfg_chartScaleUsePeak: false
     property real cfg_pricePerKwh
     // The password is deliberately NOT a field alias: it reaches cfg_* (and disk) only
     // when the user checks savePasswordInWidget. By default it goes exclusively
@@ -41,6 +42,8 @@ KCMUtils.SimpleKCM {
     property string cfg_language: "en"
 
     property string backendStatusText: ""
+    // Displayed historical peak ("1234 W" or "—" when none/backend offline).
+    property string peakText: "—"
     property bool backendStatusOk: false
     // Plugs found by the last /discover scan (public fields only) and whether
     // a scan is currently running.
@@ -63,6 +66,7 @@ KCMUtils.SimpleKCM {
     property int cfg_liveBarCountDefault: 12
     property string cfg_barColoringDefault: "off"
     property int cfg_maxPowerWDefault: 0
+    property bool cfg_chartScaleUsePeakDefault: false
     property real cfg_pricePerKwhDefault: 1.30
 
     // The SpinBox works on integers, so the price is scaled by 10000
@@ -130,6 +134,23 @@ KCMUtils.SimpleKCM {
         } else {
             xhr.send()
         }
+    }
+
+    function refreshPeak() {
+        requestJson("GET", "/live?n=1", null, function (data) {
+            page.peakText = History.isNumber(data.peak_w) && data.peak_w > 0
+                ? Math.round(data.peak_w) + " W" : "—"
+        }, function () {
+            page.peakText = "—"
+        })
+    }
+
+    function resetPeak() {
+        requestJson("POST", "/power-peak/reset", {}, function () {
+            page.refreshPeak()
+        }, function () {
+            page.peakText = "—"
+        })
     }
 
     function fetchBackendConfig() {
@@ -253,6 +274,7 @@ KCMUtils.SimpleKCM {
         History.LANGUAGE = page.cfg_language
         fetchBackendConfig()
         page.settingsReady = true
+        page.refreshPeak()
     }
 
     // Text fields deliberately without Layout.minimumWidth/fillWidth: content wider
@@ -504,8 +526,37 @@ KCMUtils.SimpleKCM {
             }
         }
 
+        RowLayout {
+            Kirigami.FormData.label: History.tr(page.cfg_language, "Use highest recorded power as the 100% scale:")
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC2.CheckBox {
+                id: usePeakCheck
+
+                checked: page.cfg_chartScaleUsePeak
+                onToggled: {
+                    if (page.settingsReady) {
+                        page.cfg_chartScaleUsePeak = checked
+                    }
+                }
+            }
+
+            QQC2.ToolButton {
+                icon.name: "view-refresh"
+                Accessible.name: History.tr(page.cfg_language, "Reset highest recorded power")
+                onClicked: page.resetPeak()
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: History.tr(page.cfg_language, "Reset highest recorded power")
+            }
+
+            QQC2.Label {
+                text: History.tr(page.cfg_language, "Highest recorded power:") + " " + page.peakText
+            }
+        }
+
         QQC2.SpinBox {
             id: maxPowerSpin
+            enabled: !page.cfg_chartScaleUsePeak
 
             Kirigami.FormData.label: History.tr(page.cfg_language, "Chart 100% scale (watts, 0 = auto):")
             from: 0

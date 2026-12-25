@@ -21,6 +21,10 @@ PlasmoidItem {
 
     // Instantaneous power (W) from the oldest to the newest sample.
     property var powerValues: []
+    // Highest power reading ever recorded by the backend (0 = none yet).
+    property real peakW: 0
+    readonly property real effectiveMaxPower: History.effectiveMaxPower(
+        Plasmoid.configuration.maxPowerW, Plasmoid.configuration.chartScaleUsePeak, peakW)
     property bool backendOnline: false
     property string backendError: ""
 
@@ -119,13 +123,14 @@ PlasmoidItem {
         powerValues: root.powerValues
         online: root.backendOnline && root.deviceOnline
         barCount: Plasmoid.configuration.barCount
-        maxPower: Plasmoid.configuration.maxPowerW
+        maxPower: root.effectiveMaxPower
         colorizeBars: Plasmoid.configuration.barColoring === "both" || Plasmoid.configuration.barColoring === "tray"
         vertical: root.isVertical
         onClicked: root.expanded = !root.expanded
     }
 
     fullRepresentation: FullRepresentation {
+        effectiveMaxPower: root.effectiveMaxPower
         powerValues: root.powerValues
         latestPower: root.latestPower
         hasReading: root.hasReading
@@ -264,6 +269,7 @@ PlasmoidItem {
                 root.powerValues = Array.isArray(data.samples)
                     ? data.samples.map(sample => sample.power_w)
                     : []
+                root.peakW = History.isNumber(data.peak_w) ? data.peak_w : 0
                 root.backendOnline = true
                 root.backendError = ""
             },
