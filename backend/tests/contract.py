@@ -62,7 +62,9 @@ def check_health(payload: Any) -> None:
 
 
 def check_live(payload: Any) -> None:
-    _keys(payload, {"interval_seconds", "samples"}, "/live")
+    _keys(payload, {"interval_seconds", "samples", "peak_w", "peak_at"}, "/live")
+    _number_or_none(payload["peak_w"], "/live peak_w")
+    _number_or_none(payload["peak_at"], "/live peak_at")
     assert _is_number(payload["interval_seconds"]) and payload["interval_seconds"] > 0
     assert isinstance(payload["samples"], list), "/live: samples must be a list"
     for sample in payload["samples"]:

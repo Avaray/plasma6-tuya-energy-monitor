@@ -7,7 +7,7 @@ from contract import validate
 
 GOOD = {
     "/health": {"status": "ok", "device_online": True, "configured": True, "last_live_at": 1.0, "last_cloud_sync_at": None, "last_error": None},
-    "/live": {"interval_seconds": 5, "samples": [{"time": 1.0, "power_w": 10.0, "voltage_v": 230.0, "current_a": 0.04}, {"time": 6.0, "power_w": 12.0, "voltage_v": 230.0, "current_a": 0.05}]},
+    "/live": {"interval_seconds": 5, "samples": [{"time": 1.0, "power_w": 10.0, "voltage_v": 230.0, "current_a": 0.04}, {"time": 6.0, "power_w": 12.0, "voltage_v": 230.0, "current_a": 0.05}], "peak_w": 12.0, "peak_at": 6.0},
     "/history/month": {"year": 2026, "month": 12, "status": "ok", "fetched_at": 1.0, "days": [{"date": "2026-12-19", "kwh": 3.12}, {"date": "2026-12-20", "kwh": 1.07}], "total_kwh": 4.19},
     "/history/year": {"year": 2026, "status": "ok", "fetched_at": 1.0, "months": [{"month": m, "kwh": None if m < 11 else 2.5} for m in range(1, 13)], "total_kwh": 5.0},
     "/history/day": {"date": "2026-12-19", "status": "ok", "fetched_at": 1.0, "total_kwh": 0.05, "hours": [{"hour": h, "kwh": (0.02 if h == 14 else 0.03 if h == 15 else None)} for h in range(24)]},

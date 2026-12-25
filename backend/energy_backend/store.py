@@ -77,6 +77,11 @@ CREATE TABLE IF NOT EXISTS power_stats (    -- live-reading aggregates per day (
     max_w REAL NOT NULL,
     max_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS power_peak (         -- highest live reading ever (chart scale)
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    max_w REAL NOT NULL,
+    max_at REAL NOT NULL
+);
 """
 
 
@@ -410,6 +415,15 @@ class Store:
                 """,
                 (day.isoformat(), float(power_w), float(power_w), stamp),
             )
+            self._db.execute(
+                """
+                INSERT INTO power_peak (id, max_w, max_at) VALUES (1, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    max_w = CASE WHEN excluded.max_w > max_w THEN excluded.max_w ELSE max_w END,
+                    max_at = CASE WHEN excluded.max_w > max_w THEN excluded.max_at ELSE max_at END
+                """,
+                (float(power_w), stamp),
+            )
 
     def power_stats(self, day: date) -> dict | None:
         """Aggregate live-power stats for `day`, or None when nothing was recorded."""
@@ -429,6 +443,19 @@ class Store:
             "max_w": max_w,
             "max_at": max_at,
         }
+
+    def power_peak(self) -> dict | None:
+        """Highest live power reading ever recorded, or None when reset/empty."""
+        with self._lock:
+            row = self._db.execute("SELECT max_w, max_at FROM power_peak WHERE id = 1").fetchone()
+        if row is None:
+            return None
+        return {"max_w": row[0], "max_at": row[1]}
+
+    def reset_power_peak(self) -> None:
+        """Forget the historical peak; the next sample starts a new one."""
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM power_peak WHERE id = 1")
 
     def day_state(self, day: date) -> Freshness:
         _check_day(day)

@@ -192,6 +192,8 @@ def build_app(
         restart=restart_hook or _default_restart_hook,
         discover=discover_with_known_plug,
         power_stats=power_store.power_stats if power_store is not None else None,
+        power_peak=power_store.power_peak if power_store is not None else None,
+        reset_power_peak=power_store.reset_power_peak if power_store is not None else None,
     )
     server = make_server(
         api.handle,

@@ -481,3 +481,17 @@ def test_power_stats_endpoint():
 def test_power_stats_defaults_to_zeroes_without_provider():
     payload = call(make_api(), "/power-stats")
     assert payload["samples"] == 0 and payload["avg_w"] is None and payload["max_w"] is None
+
+
+def test_live_includes_power_peak_and_reset():
+    state = {"peak": {"max_w": 900.0, "max_at": 123.0}}
+    api = Api(LiveBuffer(5), 5.0, StubHistory(), health, power_peak=lambda: state["peak"], reset_power_peak=lambda: state.update(peak=None))
+    payload = call(api, "/live")
+    assert payload["peak_w"] == 900.0 and payload["peak_at"] == 123.0
+    assert api.handle("/power-peak/reset", {}, method="POST") == {"peak_w": None, "peak_at": None}
+    assert call(api, "/live")["peak_w"] is None
+
+
+def test_live_peak_defaults_without_provider():
+    payload = call(make_api(), "/live")
+    assert payload["peak_w"] is None and payload["peak_at"] is None

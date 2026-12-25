@@ -346,3 +346,18 @@ def test_power_stats_daily_aggregation(store):
     assert store.power_stats(date(2026, 12, 21))["avg_w"] == 50.0
     with pytest.raises(StoreError):
         store.record_power_sample(day, -1.0, ts(2026, 12, 20, 11, 0))
+
+
+def test_power_peak_survives_days_and_resets(store):
+    assert store.power_peak() is None
+    store.record_power_sample(date(2026, 12, 20), 100.0, ts(2026, 12, 20, 10, 0))
+    store.record_power_sample(date(2026, 12, 20), 300.0, ts(2026, 12, 20, 10, 5))
+    # A quieter next day must not lower the historical peak.
+    store.record_power_sample(date(2026, 12, 21), 50.0, ts(2026, 12, 21, 1, 0))
+    peak = store.power_peak()
+    assert peak["max_w"] == 300.0 and peak["max_at"] == ts(2026, 12, 20, 10, 5)
+    store.reset_power_peak()
+    assert store.power_peak() is None
+    # Gathering starts again from the next samples.
+    store.record_power_sample(date(2026, 12, 21), 80.0, ts(2026, 12, 21, 2, 0))
+    assert store.power_peak()["max_w"] == 80.0

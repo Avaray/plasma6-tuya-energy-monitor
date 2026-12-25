@@ -141,9 +141,13 @@ class MockState:
 
     def live(self, query: dict[str, list[str]]) -> dict[str, Any]:
         n = int_param(query, "n", default=24, lo=1, hi=100000)
+        all_samples = self.buffer.last(100000)
+        peak = max(all_samples, key=lambda s: s.power_w) if all_samples else None
         return {
             "interval_seconds": self.interval,
             "samples": [s.to_dict() for s in self.buffer.last(n)],
+            "peak_w": peak.power_w if peak else None,
+            "peak_at": peak.time if peak else None,
         }
 
     def power_stats(self, query: dict[str, list[str]]) -> dict[str, Any]:

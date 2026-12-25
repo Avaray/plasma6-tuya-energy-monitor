@@ -115,6 +115,8 @@ class Api:
         restart: Callable[[], None] | None = None,
         discover: Callable[[float], list[Mapping[str, Any]]] | None = None,
         power_stats: Callable[[date], dict[str, Any] | None] | None = None,
+        power_peak: Callable[[], dict[str, Any] | None] | None = None,
+        reset_power_peak: Callable[[], None] | None = None,
     ):
         self.buffer = buffer
         self.interval_seconds = interval_seconds
@@ -126,6 +128,8 @@ class Api:
         self.restart = restart
         self.discover = discover
         self.power_stats = power_stats
+        self.power_peak = power_peak
+        self.reset_power_peak = reset_power_peak
 
     def handle(self, path: str, query: Query, *, method: str = "GET", body: Any = None) -> dict[str, Any]:
         if method == "POST":
@@ -146,9 +150,12 @@ class Api:
             return stats
         if path == "/live":
             n = int_param(query, "n", default=24, lo=1, hi=100000)
+            peak = self.power_peak() if self.power_peak is not None else None
             return {
                 "interval_seconds": self.interval_seconds,
                 "samples": [s.to_dict() for s in self.buffer.last(n)],
+                "peak_w": peak["max_w"] if peak else None,
+                "peak_at": peak["max_at"] if peak else None,
             }
         if path == "/history/month":
             year = int_param(query, "year", lo=2000, hi=2100)
@@ -171,6 +178,12 @@ class Api:
             return self._post_config(body)
         if path == "/password":
             return self._post_password(body)
+        if path == "/power-peak/reset":
+            if self.reset_power_peak is None:
+                raise ApiError(503, "Endpoint /power-peak/reset is not available in this backend")
+            self.reset_power_peak()
+            peak = self.power_peak() if self.power_peak is not None else None
+            return {"peak_w": peak["max_w"] if peak else None, "peak_at": peak["max_at"] if peak else None}
         if path == "/restart":
             if self.restart is None:
                 raise ApiError(503, "Endpoint /restart is not available in this backend")
